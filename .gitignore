@@ -1,0 +1,41 @@
+# 运行时自动生成的端口记录 (start.cmd / start.sh 的强制退出兜底清理依据)
+.dev-ports.txt
+
+# 运行时数据与配置目录
+# 注意: app_config.py 用 dirname(dirname(__file__)) + ".." 推导, 解析结果是
+# backend/{config,data,logs}, 不是仓库根的 config/ —— 所以必须带 backend/ 前缀
+# (CAM_CONFIG_DIR / CAM_DB_PATH / CAM_LOG_DIR 的默认值)
+backend/config/
+backend/data/
+backend/logs/
+
+# 运行日志 (根 logs/ 含桌面启动器重定向的 gui 日志)
+logs/
+
+# 运行时会话日志 (uvicorn / e2e / vite 等)
+*.log
+*.err
+backend/.uvicorn.*
+backend/.e2e/
+
+# frp 客户端与含 auth token 的配置, 仅保留在本机
+scripts/cam-gui/frp/
+
+# 本地环境变量 (含 PG 口令; 模板见 backend/.env.example)
+# 用 .env* 覆盖 .env.bak_* 等本机备份, 再排除模板
+backend/.env*
+!backend/.env.example
+
+# 后端虚拟环境
+backend/.venv/
+
+# pytest 缓存
+.pytest_cache/
+
+# 本机 IDE 技能安装 (Qoder skills)
+.qoder/
+skills-lock.json
+
+# Python 字节码
+__pycache__/
+*.pyc
