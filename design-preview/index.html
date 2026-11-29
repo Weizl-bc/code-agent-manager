@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Agent Manager · 重设计预览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#020617; --panel:#0e1223; --panel-2:#0f172a; --raised:#131a30;
+  --border:#1e293b; --border-strong:#334155;
+  --fg:#f8fafc; --muted:#94a3b8; --dim:#64748b;
+  --green:#22c55e; --green-ink:#052e16; --cyan:#38bdf8; --amber:#f59e0b;
+  --red:#ef4444; --violet:#a78bfa; --blue:#60a5fa;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace;
+  --r:10px; --speed:180ms;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 var(--sans);overflow:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(148,163,184,.055) 1px,transparent 1px);
+  background-size:26px 26px;z-index:0}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+[hidden]{display:none!important}
+input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:4px}
+::selection{background:rgba(34,197,94,.3)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:6px;border:2px solid var(--bg)}
+::-webkit-scrollbar-track{background:transparent}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);height:100vh;position:relative;z-index:1}
+.sider{background:linear-gradient(180deg,#0a0f1e,#0b1120);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;height:58px;padding:0 16px;border-bottom:1px solid var(--border)}
+.brand-mark{width:30px;height:30px;border-radius:8px;background:var(--green);color:var(--green-ink);display:grid;place-items:center;box-shadow:0 0 18px rgba(34,197,94,.35)}
+.brand-mark svg.i{width:17px;height:17px;stroke-width:2.4}
+.brand-name{font:600 13px var(--mono);letter-spacing:.02em}
+.brand-name em{font-style:normal;color:var(--green)}
+.brand-sub{display:block;font:400 10px var(--mono);color:var(--dim);letter-spacing:.14em}
+.nav{flex:1;overflow-y:auto;padding:12px 10px}
+.nav-label{font:600 10px var(--mono);color:var(--dim);letter-spacing:.16em;padding:10px 10px 6px;text-transform:uppercase}
+.nav-item{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;color:var(--muted);transition:background var(--speed),color var(--speed);text-align:left}
+.nav-item:hover{background:rgba(148,163,184,.07);color:var(--fg)}
+.nav-item.active{background:rgba(148,163,184,.08);color:var(--fg)}
+.nav-item.active svg.i{color:var(--green)}
+.nav-item.active::before{content:"";position:absolute;left:-10px;top:22%;bottom:22%;width:3px;border-radius:2px;background:var(--green);box-shadow:0 0 8px rgba(34,197,94,.55)}
+.nav-item .idx{margin-left:auto;font:500 10px var(--mono);color:var(--dim)}
+.nav-item.active .idx{color:var(--green)}
+.sider-foot{border-top:1px solid var(--border);padding:12px 16px;font:400 11px var(--mono);color:var(--dim)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dot.ok{background:var(--green);box-shadow:0 0 8px rgba(34,197,94,.7)}
+.sider-foot .row{display:flex;align-items:center;gap:7px;margin-top:4px}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topbar{display:flex;align-items:stretch;gap:8px;height:44px;padding:0 16px;border-bottom:1px solid var(--border);background:#0a0f1e}
+.ed-tabs{display:flex;align-items:stretch;gap:0;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ed-tabs::-webkit-scrollbar{display:none}
+.ed-tab{position:relative;display:flex;align-items:center;gap:8px;height:100%;padding:0 16px;font:500 12px var(--mono);color:var(--dim);background:transparent;transition:color var(--speed),background var(--speed);white-space:nowrap}
+.ed-tab svg.i{width:13px;height:13px}
+.ed-tab:hover{color:var(--muted);background:rgba(148,163,184,.05)}
+.ed-tab.active{color:var(--fg);background:var(--bg);border-radius:8px 8px 0 0}
+.ed-tab.active svg.i{color:var(--green)}
+.ed-tab.active::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--green);border-radius:2px 2px 0 0}
+.ed-tab.active::after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:1px;background:var(--bg)}
+.ed-tab:not(.active)+.ed-tab:not(.active){border-left:1px solid rgba(30,41,59,.7)}
+.ed-tab .x{color:var(--dim);display:grid;place-items:center;width:16px;height:16px;border-radius:4px;opacity:0;transition:opacity var(--speed),color var(--speed)}
+.ed-tab:hover .x,.ed-tab.active .x{opacity:1}
+.ed-tab .x:hover{color:var(--fg);background:rgba(148,163,184,.12)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;font:400 11px var(--mono);color:var(--dim)}
+.env-chip{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+.workspace{flex:1;overflow-y:auto;padding:22px 26px 30px;min-height:0}
+.page{display:none;max-width:1280px;margin:0 auto}
+.page.show{display:block;animation:enter .28s ease}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.statusbar{display:flex;align-items:center;gap:18px;height:28px;padding:0 16px;border-top:1px solid var(--border);background:#0a0f1e;font:400 11px var(--mono);color:var(--dim)}
+.statusbar .seg{display:flex;align-items:center;gap:6px}
+.statusbar .seg svg.i{width:12px;height:12px}
+.statusbar .grow{margin-left:auto}
+.statusbar .hl{color:var(--green)}
+.page-head{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.crumb{font:500 11px var(--mono);color:var(--dim);margin-bottom:6px}
+.crumb b{color:var(--green);font-weight:500}
+.page-head h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.page-head .desc{color:var(--muted);font-size:12.5px;margin-top:3px}
+.head-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;border:1px solid var(--border-strong);background:var(--panel);color:var(--fg);font-weight:500;font-size:13px;transition:border-color var(--speed),background var(--speed),transform var(--speed)}
+.btn:hover{border-color:var(--dim);background:var(--raised)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
+.btn-primary{background:var(--green);border-color:var(--green);color:var(--green-ink);font-weight:600;box-shadow:0 0 16px rgba(34,197,94,.25)}
+.btn-primary:hover{background:#4ade80;border-color:#4ade80}
+.btn-danger{color:var(--red);border-color:rgba(239,68,68,.4)}
+.btn-danger:hover{border-color:var(--red);background:rgba(239,68,68,.08)}
+.btn-sm{padding:5px 10px;font-size:12px;border-radius:7px}
+.icon-btn{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;border:1px solid var(--border);color:var(--muted);transition:color var(--speed),border-color var(--speed)}
+.icon-btn:hover{color:var(--fg);border-color:var(--dim)}
+.icon-btn.danger:hover{color:var(--red);border-color:rgba(239,68,68,.5)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--r);background:var(--panel);margin-bottom:16px;overflow:hidden}
+.stat{padding:13px 18px;border-right:1px solid var(--border);position:relative}
+.stat:last-child{border-right:none}
+.stat .k{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.stat .v{font:600 22px/1.2 var(--mono);margin-top:3px}
+.stat .v small{font-size:12px;color:var(--dim);font-weight:400}
+.stat::after{content:"";position:absolute;left:18px;bottom:0;width:26px;height:2px;background:var(--c,var(--green))}
+.stat.c-green{--c:var(--green)} .stat.c-green .v{color:var(--green)}
+.stat.c-amber{--c:var(--amber)} .stat.c-amber .v{color:var(--amber)}
+.stat.c-violet{--c:var(--violet)} .stat.c-violet .v{color:var(--violet)}
+.stat.c-red{--c:var(--red)} .stat.c-red .v{color:var(--red)}
+.stat.c-cyan{--c:var(--cyan)} .stat.c-cyan .v{color:var(--cyan)}
+.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.search{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;max-width:380px;height:36px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--dim);transition:border-color var(--speed)}
+.search:focus-within{border-color:var(--green);color:var(--green)}
+.search input{flex:1;background:none;border:none;outline:none;color:var(--fg);font:400 12.5px var(--mono)}
+.search input::placeholder{color:var(--dim)}
+.select{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--muted);font:500 12px var(--mono);outline:none;cursor:pointer}
+.select:hover{border-color:var(--dim)}
+.count{margin-left:auto;font:400 11.5px var(--mono);color:var(--dim)}
+.count b{color:var(--muted);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.card{border:1px solid var(--border);border-radius:var(--r);background:var(--panel);padding:16px 18px;cursor:pointer;transition:border-color var(--speed),transform var(--speed),box-shadow var(--speed);display:flex;flex-direction:column;gap:11px}
+.card:hover{border-color:rgba(34,197,94,.45);transform:translateY(-2px);box-shadow:0 8px 26px rgba(2,6,23,.6)}
+.card-head{display:flex;align-items:flex-start;gap:10px}
+.card-title{font-weight:600;font-size:14.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-path{display:flex;align-items:center;gap:7px;font:400 11px var(--mono);color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card-path svg.i{width:13px;height:13px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font:500 10.5px var(--mono);padding:2px 8px;border-radius:5px;border:1px solid var(--border);color:var(--muted)}
+.tag.role{color:var(--cyan);border-color:rgba(56,189,248,.3)}
+.progress-row{display:flex;align-items:center;gap:10px;font:500 11px var(--mono);color:var(--muted)}
+.bar{flex:1;height:5px;border-radius:3px;background:var(--border);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green);border-radius:3px;box-shadow:0 0 8px rgba(34,197,94,.5)}
+.card-foot{display:flex;align-items:center;gap:14px;font:400 11px var(--mono);color:var(--dim);border-top:1px solid var(--border);padding-top:11px;flex-wrap:wrap}
+.card-foot .cost{color:var(--green);font-weight:600}
+.card-foot .grow{margin-left:auto}
+.card-actions{display:flex;gap:6px;align-items:center;border-top:1px solid var(--border);padding-top:11px}
+.card-actions .grow{margin-left:auto}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--mono);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip .dot{width:6px;height:6px}
+.chip.green{color:#4ade80;background:rgba(34,197,94,.12)} .chip.green .dot{background:var(--green)}
+.chip.cyan{color:#7dd3fc;background:rgba(56,189,248,.12)} .chip.cyan .dot{background:var(--cyan)}
+.chip.amber{color:#fbbf24;background:rgba(245,158,11,.12)} .chip.amber .dot{background:var(--amber)}
+.chip.red{color:#f87171;background:rgba(239,68,68,.12)} .chip.red .dot{background:var(--red)}
+.chip.gray{color:var(--muted);background:rgba(148,163,184,.1)} .chip.gray .dot{background:var(--dim)}
+.chip.violet{color:#c4b5fd;background:rgba(167,139,250,.12)} .chip.violet .dot{background:var(--violet)}
+.chip.blue{color:#93c5fd;background:rgba(96,165,250,.12)} .chip.blue .dot{background:var(--blue)}
+.panel{border:1px solid var(--border);border-radius:var(--r);background:var(--panel);overflow:hidden}
+.panel-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--border)}
+.panel-head strong{font-size:13.5px;font-weight:600}
+.panel-head .hint{font:400 11px var(--mono);color:var(--dim)}
+.panel-head .grow{margin-left:auto}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+thead th{font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);text-align:left;padding:10px 18px;border-bottom:1px solid var(--border);background:rgba(15,23,42,.6);white-space:nowrap}
+tbody td{padding:12px 18px;border-bottom:1px solid var(--border);vertical-align:middle}
+tbody tr{transition:background var(--speed)}
+tbody tr:hover{background:rgba(148,163,184,.045)}
+tbody tr:last-child td{border-bottom:none}
+.mono{font:400 12px var(--mono)}
+.mono.dim{color:var(--dim)} .mono.cyan{color:var(--cyan)} .mono.green{color:var(--green)}
+.cell-name{font-weight:600;white-space:nowrap}
+.cell-sub{font:400 11px var(--mono);color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.row-actions{display:flex;gap:6px;justify-content:flex-end}
+.copy-btn{color:var(--dim);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;vertical-align:middle}
+.copy-btn:hover{color:var(--green);background:rgba(34,197,94,.1)}
+.copy-btn svg.i{width:13px;height:13px}
+.callout{display:flex;gap:10px;align-items:flex-start;border:1px solid rgba(56,189,248,.3);border-left:3px solid var(--cyan);background:rgba(56,189,248,.06);border-radius:8px;padding:11px 14px;font-size:12.5px;color:var(--muted);margin-bottom:16px}
+.callout svg.i{color:var(--cyan);margin-top:2px}
+.callout code{font:500 11.5px var(--mono);color:var(--cyan)}
+.settings-grid{display:grid;grid-template-columns:216px minmax(0,1fr);gap:16px;align-items:start}
+.subnav{border:1px solid var(--border);border-radius:var(--r);background:var(--panel);padding:8px;position:sticky;top:0}
+.subnav-item{display:flex;align-items:flex-start;gap:9px;width:100%;padding:10px 12px;border-radius:8px;color:var(--muted);font-size:13px;font-weight:500;text-align:left;transition:background var(--speed),color var(--speed)}
+.subnav-item svg.i{margin-top:2px}
+.subnav-item:hover{background:rgba(148,163,184,.07);color:var(--fg)}
+.subnav-item.active{background:rgba(34,197,94,.1);color:var(--green)}
+.subnav-item small{display:block;font:400 10.5px var(--mono);color:var(--dim);font-weight:400}
+.subnav-item.active small{color:rgba(74,222,128,.7)}
+.form-panel{padding:18px}
+.field{margin-bottom:16px}
+.field label{display:block;font:600 11px var(--mono);letter-spacing:.08em;color:var(--muted);margin-bottom:7px;text-transform:uppercase}
+.field .note{font-size:11.5px;color:var(--dim);margin-top:6px}
+.code-input{width:100%;min-height:132px;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font:400 12.5px/1.8 var(--mono);color:var(--green);outline:none;transition:border-color var(--speed)}
+.code-input:focus{border-color:var(--green)}
+.select.wide{width:100%;max-width:420px;height:38px}
+.form-actions{display:flex;gap:8px;align-items:center;border-top:1px solid var(--border);padding-top:16px}
+.form-actions .hint{font:400 11px var(--mono);color:var(--dim);margin-left:auto}
+.settings-pane{display:none}
+.settings-pane.show{display:block}
+/* ===== 详情页 ===== */
+.ws-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);padding:0 14px;overflow-x:auto;scrollbar-width:none}
+.ws-tabs::-webkit-scrollbar{display:none}
+.ws-tab{position:relative;padding:10px 12px;font:500 12px var(--mono);color:var(--dim);white-space:nowrap;transition:color var(--speed)}
+.ws-tab:hover{color:var(--muted)}
+.ws-tab.active{color:var(--green)}
+.ws-tab.active::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;background:var(--green);border-radius:2px}
+.ws-pane{display:none;padding:16px 18px;min-height:0}
+.ws-pane.show{display:block}
+.ws-pane.fill{padding:0;flex-direction:column;overflow:hidden}
+.ws-pane.fill.show{display:flex}
+.runtime-bar{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;border:1px solid var(--border);border-radius:var(--r);background:var(--panel);padding:12px 18px;margin-bottom:14px}
+.rt-field{display:flex;flex-direction:column;gap:5px}
+.rt-field .k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+.rt-hint{margin-left:auto;font:400 11px var(--mono);color:var(--dim);display:flex;align-items:center;gap:8px}
+.select.sm{height:30px;font-size:11.5px}
+.log{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px 18px;flex:1;min-height:0}
+.msg{border:1px solid var(--border);border-radius:8px;background:var(--panel-2);padding:10px 14px}
+.msg-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.msg-head .who{font:600 10.5px var(--mono);padding:1px 8px;border-radius:4px}
+.who.user{color:#4ade80;background:rgba(34,197,94,.12)}
+.who.assistant{color:#93c5fd;background:rgba(96,165,250,.12)}
+.who.tool{color:#fbbf24;background:rgba(245,158,11,.12)}
+.msg-head .meta{font:400 10.5px var(--mono);color:var(--dim)}
+.msg-body{font-size:12.5px;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+.msg-body code{font:500 11.5px var(--mono);color:var(--cyan);background:rgba(56,189,248,.08);padding:1px 5px;border-radius:4px}
+.worksec{border:1px dashed var(--border-strong);border-radius:8px;padding:8px 12px;margin:2px 0}
+.worksec-head{display:flex;align-items:center;gap:8px;font:500 11.5px var(--mono);color:var(--muted);cursor:pointer}
+.worksec-head svg.i{width:13px;height:13px;color:var(--amber)}
+.worksec-body{display:none;margin-top:8px;flex-direction:column;gap:8px}
+.worksec.open .worksec-body{display:flex}
+.round-sum{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);padding:9px 14px;cursor:pointer;font:400 12px var(--mono);color:var(--muted);margin-bottom:8px}
+.round-sum:hover{border-color:var(--dim)}
+.round-body{display:none;margin:-2px 0 10px}
+.round-sum.open+.round-body{display:block}
+.composer{border-top:1px solid var(--border);background:rgba(15,23,42,.6);padding:12px 18px 14px}
+.skill-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.skill-chip{font:500 10.5px var(--mono);color:var(--cyan);border:1px solid rgba(56,189,248,.35);border-radius:999px;padding:2px 9px;transition:background var(--speed)}
+.skill-chip:hover{background:rgba(56,189,248,.1)}
+.skill-chip.on{background:rgba(56,189,248,.18);color:#7dd3fc}
+.composer-row{display:flex;gap:8px;align-items:flex-end}
+.composer-input{flex:1;min-height:52px;max-height:140px;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font:400 12.5px/1.6 var(--mono);color:var(--fg);outline:none}
+.composer-input:focus{border-color:var(--green)}
+.composer-input:disabled{opacity:.5}
+.queue-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font:400 11px var(--mono);color:var(--dim)}
+.queue-tag{display:inline-flex;align-items:center;gap:6px;color:#93c5fd;border:1px solid rgba(96,165,250,.35);border-radius:5px;padding:2px 8px}
+.queue-tag .x{cursor:pointer;color:var(--dim)}
+.queue-tag .x:hover{color:var(--red)}
+.appr{border:1px solid rgba(245,158,11,.35);border-left:3px solid var(--amber);border-radius:8px;background:var(--panel);padding:12px 16px;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.appr-head{display:flex;align-items:center;gap:8px}
+.appr-tool{font:600 12.5px var(--mono);color:var(--amber)}
+.appr-desc{font-size:12.5px;color:var(--muted)}
+.appr-input{font:400 11.5px/1.7 var(--mono);color:var(--dim);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;white-space:pre-wrap}
+.appr-actions{display:flex;gap:8px}
+.act-row{display:flex;gap:12px;padding:9px 4px;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.act-row:last-child{border-bottom:none}
+.act-row .t{font:400 11px var(--mono);color:var(--dim);flex:none;width:110px}
+.ctx-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;border:1px solid var(--border);margin-bottom:12px}
+.ctx-bar i{display:block;height:100%}
+.ctx-legend{display:flex;gap:16px;flex-wrap:wrap;font:400 11px var(--mono);color:var(--muted);margin-bottom:16px}
+.ctx-legend .dot{width:8px;height:8px}
+.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 22px}
+.kv .k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase;margin-bottom:4px}
+.kv .v{font:400 12px var(--mono);color:var(--fg);word-break:break-all}
+.kv .v.dim{color:var(--dim)}
+.modal-root{position:fixed;inset:0;z-index:50;display:none;align-items:flex-start;justify-content:center;padding:8vh 16px 16px;background:rgba(2,6,23,.7);backdrop-filter:blur(3px)}
+.modal-root.show{display:flex}
+.modal{width:720px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;border:1px solid var(--border-strong);border-radius:12px;background:var(--panel);box-shadow:0 24px 70px rgba(0,0,0,.6);animation:enter .22s ease}
+.modal-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)}
+.modal-head strong{font-size:14px}
+.modal-head .sub{font:400 11px var(--mono);color:var(--dim)}
+.modal-head .x{margin-left:auto}
+.modal-body{padding:16px 18px;overflow-y:auto}
+.toast-root{position:fixed;right:18px;bottom:40px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.toast{display:flex;align-items:center;gap:8px;border:1px solid var(--border-strong);border-left:3px solid var(--green);border-radius:8px;background:var(--raised);padding:9px 14px;font:500 12px var(--mono);color:var(--fg);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:enter .22s ease}
+.toast.err{border-left-color:var(--red)}
+.toast.warn{border-left-color:var(--amber)}
+.send-choice{display:flex;flex-direction:column;gap:10px}
+.send-opt{display:flex;gap:12px;align-items:flex-start;text-align:left;border:1px solid var(--border);border-radius:10px;padding:12px 14px;transition:border-color var(--speed),background var(--speed)}
+.send-opt:hover{border-color:var(--dim);background:var(--raised)}
+.send-opt .ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none}
+.send-opt strong{display:block;font-size:13px}
+.send-opt .d{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+@media (max-width:640px){ .kv{grid-template-columns:1fr} .runtime-bar{gap:12px} }
+@media (max-width:1100px){ .stats{grid-template-columns:repeat(2,1fr)} .stat:nth-child(2){border-right:none} .stat:nth-child(-n+2){border-bottom:1px solid var(--border)} }
+@media (max-width:900px){
+  .shell{grid-template-columns:64px minmax(0,1fr)}
+  .brand{justify-content:center;padding:0}
+  .brand-text,.nav-item .txt,.nav-item .idx,.nav-label,.sider-foot{display:none}
+  .nav-item{justify-content:center;padding:11px 0;border-radius:8px}
+  .settings-grid{grid-template-columns:1fr}
+  .subnav{position:static;display:flex}
+  .subnav-item{flex:1}
+}
+@media (max-width:640px){ .workspace{padding:16px 14px 24px} .grid{grid-template-columns:1fr} .head-actions{margin-left:0} }
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2"/><path d="M15 2v2"/><path d="M9 20v2"/><path d="M15 20v2"/><path d="M2 9h2"/><path d="M2 15h2"/><path d="M20 9h2"/><path d="M20 15h2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+</svg>
+
+<div class="shell">
+  <aside class="sider">
+    <div class="brand">
+      <span class="brand-mark"><svg class="i"><use href="#i-terminal"/></svg></span>
+      <span class="brand-text">
+        <span class="brand-name">code<em>-</em>agent</span>
+        <span class="brand-sub">MANAGER v1.0</span>
+      </span>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      <div class="nav-label">// workspace</div>
+      <button class="nav-item active" data-page="requirements"><svg class="i"><use href="#i-list"/></svg><span class="txt">需求列表</span><span class="idx">01</span></button>
+      <button class="nav-item" data-page="instances"><svg class="i"><use href="#i-box"/></svg><span class="txt">实例列表</span><span class="idx">02</span></button>
+      <button class="nav-item" data-page="projects"><svg class="i"><use href="#i-folder"/></svg><span class="txt">项目配置</span><span class="idx">03</span></button>
+      <div class="nav-label">// library</div>
+      <button class="nav-item" data-page="skills"><svg class="i"><use href="#i-layers"/></svg><span class="txt">技能库</span><span class="idx">04</span></button>
+      <button class="nav-item" data-page="settings"><svg class="i"><use href="#i-settings"/></svg><span class="txt">系统设置</span><span class="idx">05</span></button>
+      <div id="nav-opened"></div>
+    </nav>
+    <div class="sider-foot">
+      <div class="row"><span class="dot ok"></span> postgres · connected</div>
+      <div class="row">backend :8000 · frontend :8010</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="ed-tabs" id="ed-tabs" role="tablist" aria-label="已打开标签"></div>
+      <div class="topbar-right">
+        <span class="env-chip"><span class="dot ok"></span> local</span>
+        <span>sync 5s</span>
+      </div>
+    </header>
+
+    <div class="workspace">
+
+      <!-- ============ 01 需求列表 ============ -->
+      <section class="page show" id="page-requirements">
+        <div class="page-head">
+          <div>
+            <div class="crumb">cam <b>~/requirements</b> $ list --all</div>
+            <h1>需求列表</h1>
+            <div class="desc">按需求组织多个子实例，由编排实例统一调度与验收</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>新建需求</button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat c-cyan"><div class="k">需求总数</div><div class="v">4</div></div>
+          <div class="stat c-green"><div class="k">进行中</div><div class="v">1</div></div>
+          <div class="stat c-amber"><div class="k">有待审批</div><div class="v">1</div></div>
+          <div class="stat c-violet"><div class="k">待验收</div><div class="v">1</div></div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="req-search" placeholder="grep 标题 / 描述 / ID…"></label>
+          <select class="select" id="req-filter" aria-label="状态筛选">
+            <option value="">全部状态</option><option>进行中</option><option>待验收</option><option>已完成</option><option>草稿</option>
+          </select>
+          <span class="count">共 <b id="req-count">4</b> 个需求</span>
+        </div>
+
+        <div class="grid" id="req-grid">
+          <article class="card" data-status="已完成" data-text="UI自动化提交代码需要落库 108a45b7">
+            <div class="card-head"><span class="card-title">UI自动化提交代码需要落库</span><span class="chip cyan"><span class="dot"></span>已完成</span></div>
+            <div class="tags"><span class="tag role">backend</span><span class="tag role">frontend</span><span class="tag">#108a45b7</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>data/repos/requirements/req-108a45b7</div>
+            <div class="progress-row"><span>子任务 2/2</span><span class="bar"><i style="width:100%"></i></span><span>活动 0 · 失败 0</span></div>
+            <div class="card-foot"><span class="cost">$57.9313</span><span>2 仓库 · 上限 4</span><span class="grow">10-21 11:40</span><svg class="i" style="width:13px;height:13px;color:var(--dim)"><use href="#i-open"/></svg></div>
+          </article>
+
+          <article class="card" data-status="进行中" data-text="缺陷面板责任人解析重构 7f3c21d0">
+            <div class="card-head"><span class="card-title">缺陷面板责任人解析重构</span><span class="chip green"><span class="dot"></span>进行中</span></div>
+            <div class="tags"><span class="tag role">frontend</span><span class="tag">#7f3c21d0</span><span class="chip amber" style="padding:1px 8px"><span class="dot"></span>待审批 2</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>data/repos/requirements/req-7f3c21d0</div>
+            <div class="progress-row"><span>子任务 1/3</span><span class="bar"><i style="width:33%"></i></span><span>活动 1 · 失败 0</span></div>
+            <div class="card-foot"><span class="cost">$12.4080</span><span>1 仓库 · 上限 4</span><span class="grow">3 分钟前</span><svg class="i" style="width:13px;height:13px;color:var(--dim)"><use href="#i-open"/></svg></div>
+          </article>
+
+          <article class="card" data-status="待验收" data-text="编排实例崩溃自动恢复 b91e04aa">
+            <div class="card-head"><span class="card-title">编排实例崩溃自动恢复</span><span class="chip violet"><span class="dot"></span>待验收</span></div>
+            <div class="tags"><span class="tag role">backend</span><span class="tag">#b91e04aa</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>data/repos/requirements/req-b91e04aa</div>
+            <div class="progress-row"><span>子任务 2/2</span><span class="bar"><i style="width:100%"></i></span><span>活动 0 · 失败 0</span></div>
+            <div class="card-foot"><span class="cost">$8.1522</span><span>1 仓库 · 上限 4</span><span class="grow">昨天 18:02</span><svg class="i" style="width:13px;height:13px;color:var(--dim)"><use href="#i-open"/></svg></div>
+          </article>
+
+          <article class="card" data-status="草稿" data-text="技能挂载批量管理 c5d87e19">
+            <div class="card-head"><span class="card-title">技能挂载批量管理</span><span class="chip gray"><span class="dot"></span>草稿</span></div>
+            <div class="tags"><span class="tag">#c5d87e19</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>工作区未准备</div>
+            <div class="progress-row"><span>子任务 0/0</span><span class="bar"><i style="width:0%"></i></span><span>活动 0 · 失败 0</span></div>
+            <div class="card-foot"><span class="cost">$0.0000</span><span>2 仓库 · 上限 4</span><span class="grow">11-02 09:15</span><svg class="i" style="width:13px;height:13px;color:var(--dim)"><use href="#i-open"/></svg></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ============ 02 实例列表 ============ -->
+      <section class="page" id="page-instances">
+        <div class="page-head">
+          <div>
+            <div class="crumb">cam <b>~/instances</b> $ ps --watch</div>
+            <h1>实例列表</h1>
+            <div class="desc">创建、启动并监控本机的 Claude Code 实例</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>创建实例</button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat c-cyan"><div class="k">实例总数</div><div class="v">4</div></div>
+          <div class="stat c-green"><div class="k">运行中</div><div class="v">1</div></div>
+          <div class="stat c-amber"><div class="k">等待审批</div><div class="v">1</div></div>
+          <div class="stat c-red"><div class="k">已崩溃</div><div class="v">0</div></div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search"><svg class="i"><use href="#i-search"/></svg><input placeholder="grep 名称 / ID…"></label>
+          <select class="select" aria-label="状态筛选"><option>全部状态</option><option>运行中</option><option>空闲</option><option>等待审批</option><option>已停止</option></select>
+          <span class="count">共 <b>4</b> 个实例</span>
+        </div>
+
+        <div class="grid">
+          <article class="card">
+            <div class="card-head"><span class="card-title">示例项目-后端</span><span class="chip green"><span class="dot"></span>运行中</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>quality-manager</div>
+            <div class="card-path"><svg class="i"><use href="#i-branch"/></svg>gitlab.example.com/team/quality-manager.git <span class="tag role">feature/example-a</span></div>
+            <div class="tags"><span class="tag">权限 auto</span><span class="tag">backend</span></div>
+            <div class="card-foot"><span class="cost">$57.93</span><span>17 轮</span><span>ctx 62%</span><span class="grow">刚刚活跃</span></div>
+            <div class="card-actions">
+              <button class="btn btn-sm"><svg class="i" style="width:13px;height:13px"><use href="#i-open"/></svg>详情</button>
+              <button class="btn btn-sm btn-danger"><svg class="i" style="width:13px;height:13px"><use href="#i-stop"/></svg>终止</button>
+              <span class="grow"></span>
+              <button class="icon-btn danger" title="彻底删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><span class="card-title">示例项目-前端</span><span class="chip gray"><span class="dot"></span>空闲</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>quality-manager-front</div>
+            <div class="card-path"><svg class="i"><use href="#i-branch"/></svg>gitlab.example.com/team/quality-manager-front.git <span class="tag role">feature/example-b</span></div>
+            <div class="tags"><span class="tag">权限 auto</span><span class="tag">frontend</span></div>
+            <div class="card-foot"><span class="cost">$23.10</span><span>9 轮</span><span>ctx 41%</span><span class="grow">12 分钟前</span></div>
+            <div class="card-actions">
+              <button class="btn btn-sm"><svg class="i" style="width:13px;height:13px"><use href="#i-open"/></svg>详情</button>
+              <button class="btn btn-sm btn-danger"><svg class="i" style="width:13px;height:13px"><use href="#i-stop"/></svg>终止</button>
+              <span class="grow"></span>
+              <button class="icon-btn danger" title="彻底删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><span class="card-title">巡检-worker</span><span class="chip amber"><span class="dot"></span>等待审批</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>quality-manager</div>
+            <div class="card-path"><svg class="i"><use href="#i-branch"/></svg>gitlab.example.com/team/quality-manager.git <span class="tag role">main</span></div>
+            <div class="tags"><span class="tag">权限 default</span><span class="chip amber" style="padding:1px 8px"><span class="dot"></span>待审批 2</span></div>
+            <div class="card-foot"><span class="cost">$4.02</span><span>3 轮</span><span>ctx 18%</span><span class="grow">1 小时前</span></div>
+            <div class="card-actions">
+              <button class="btn btn-sm"><svg class="i" style="width:13px;height:13px"><use href="#i-open"/></svg>详情</button>
+              <button class="btn btn-sm btn-danger"><svg class="i" style="width:13px;height:13px"><use href="#i-stop"/></svg>终止</button>
+              <span class="grow"></span>
+              <button class="icon-btn danger" title="彻底删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><span class="card-title">编排-108a45b7</span><span class="chip gray"><span class="dot"></span>已停止</span></div>
+            <div class="card-path"><svg class="i"><use href="#i-folder"/></svg>data/repos/requirements/req-108a45b7</div>
+            <div class="card-path"><svg class="i"><use href="#i-branch"/></svg>orchestrator · 2 children</div>
+            <div class="tags"><span class="tag">权限 auto</span><span class="tag">orchestrator</span></div>
+            <div class="card-foot"><span class="cost">$6.88</span><span>21 轮</span><span>ctx 55%</span><span class="grow">10-21 11:40</span></div>
+            <div class="card-actions">
+              <button class="btn btn-sm btn-primary"><svg class="i" style="width:13px;height:13px"><use href="#i-play"/></svg>启动</button>
+              <button class="btn btn-sm"><svg class="i" style="width:13px;height:13px"><use href="#i-open"/></svg>详情</button>
+              <span class="grow"></span>
+              <button class="icon-btn danger" title="彻底删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+            </div>
+          </article>
+        </div>
+      </section>
+      <!-- ============ 03 项目配置 ============ -->
+      <section class="page" id="page-projects">
+        <div class="page-head">
+          <div>
+            <div class="crumb">cam <b>~/projects</b> $ config --list</div>
+            <h1>项目配置</h1>
+            <div class="desc">维护常用 Git 仓库，创建实例或需求时直接选择</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>新建项目</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>已配置项目</strong>
+            <span class="hint">共 3 个 · 仅用于选择，不会自动克隆</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>项目名称</th><th>Git 地址</th><th>默认分支</th><th>更新时间</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><div class="cell-name">示例项目后端</div><div class="cell-sub">quality-manager</div></td>
+                  <td><span class="mono cyan">https://gitlab.example.com/team/quality-manager.git</span> <button class="copy-btn" title="复制"><svg class="i"><use href="#i-copy"/></svg></button></td>
+                  <td><span class="mono dim">仓库默认</span></td>
+                  <td><span class="mono dim">10-18 14:22</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-name">示例项目前端</div><div class="cell-sub">quality-manager-front</div></td>
+                  <td><span class="mono cyan">https://gitlab.example.com/team/quality-manager-front.git</span> <button class="copy-btn" title="复制"><svg class="i"><use href="#i-copy"/></svg></button></td>
+                  <td><span class="tag role">develop</span></td>
+                  <td><span class="mono dim">10-18 14:20</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-name">Code Agent Manager</div><div class="cell-sub">code-agent-manager</div></td>
+                  <td><span class="mono cyan">https://github.com/example/code-agent-manager.git</span> <button class="copy-btn" title="复制"><svg class="i"><use href="#i-copy"/></svg></button></td>
+                  <td><span class="tag role">main</span></td>
+                  <td><span class="mono dim">11-04 09:31</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 04 技能库 ============ -->
+      <section class="page" id="page-skills">
+        <div class="page-head">
+          <div>
+            <div class="crumb">cam <b>~/skills</b> $ registry --managed</div>
+            <h1>技能库</h1>
+            <div class="desc">托管可复用的 skill 与 command，作为实例技能的唯一真源</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>新建技能</button>
+          </div>
+        </div>
+
+        <div class="callout">
+          <svg class="i"><use href="#i-info"/></svg>
+          <span>技能<b style="color:var(--fg)">挂载后才会进入实例上下文</b>；在实例详情或需求子实例中管理挂载。标识统一为 <code>/cam-managed:&lt;slug&gt;</code>。</span>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>技能清单</strong>
+            <span class="hint">3 个</span>
+            <span class="grow"></span>
+            <select class="select" id="skill-filter" aria-label="类型筛选" style="height:30px">
+              <option value="">全部类型</option><option value="skill">skill</option><option value="command">command</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>标识</th><th>类型</th><th>描述</th><th>更新于 ↓</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody id="skill-rows">
+                <tr data-type="skill">
+                  <td><div class="cell-name mono green">repo-conventions</div><div class="cell-sub">/cam-managed:repo-conventions</div></td>
+                  <td><span class="chip green"><span class="dot"></span>skill</span></td>
+                  <td style="color:var(--muted)">仓库提交规范、分支命名与推送前检查清单</td>
+                  <td><span class="mono dim">11-03 16:40</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+                <tr data-type="command">
+                  <td><div class="cell-name mono green">commit</div><div class="cell-sub">/cam-managed:commit</div></td>
+                  <td><span class="chip blue"><span class="dot"></span>command</span></td>
+                  <td style="color:var(--muted)">按仓库历史风格生成规范化提交信息</td>
+                  <td><span class="mono dim">10-27 10:12</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+                <tr data-type="skill">
+                  <td><div class="cell-name mono green">api-contract</div><div class="cell-sub">/cam-managed:api-contract</div></td>
+                  <td><span class="chip green"><span class="dot"></span>skill</span></td>
+                  <td style="color:var(--muted)">前后端接口契约核对：请求体、响应与落库断言</td>
+                  <td><span class="mono dim">10-21 11:05</span></td>
+                  <td><div class="row-actions"><button class="icon-btn" title="编辑" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-edit"/></svg></button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 05 系统设置 ============ -->
+      <section class="page" id="page-settings">
+        <div class="page-head">
+          <div>
+            <div class="crumb">cam <b>~/settings</b> $ config --edit</div>
+            <h1>系统设置</h1>
+            <div class="desc">管理本机模型清单与 Claude Code 连接，保存后对新启动的实例生效</div>
+          </div>
+          <div class="head-actions"><span class="env-chip"><svg class="i" style="width:12px;height:12px"><use href="#i-save"/></svg> 仅保存在本机</span></div>
+        </div>
+
+        <div class="settings-grid">
+          <nav class="subnav" aria-label="配置分区">
+            <button class="subnav-item active" data-pane="models"><svg class="i"><use href="#i-cpu"/></svg><span>模型配置<small>可用清单与默认模型</small></span></button>
+            <button class="subnav-item" data-pane="claude"><svg class="i"><use href="#i-link"/></svg><span>Claude Code 配置<small>网关、令牌与模型映射</small></span></button>
+          </nav>
+
+          <div>
+            <div class="settings-pane show" id="pane-models">
+              <div class="panel">
+                <div class="panel-head"><strong>模型清单</strong><span class="hint">3 个可用模型</span></div>
+                <div class="form-panel">
+                  <div class="field">
+                    <label for="model-list">可用模型清单</label>
+                    <textarea class="code-input" id="model-list" spellcheck="false">example/model-a
+example/model-b
+anthropic/claude-sonnet-4-5</textarea>
+                    <div class="note">每行一个模型 ID，保存后对新启动的实例生效。</div>
+                  </div>
+                  <div class="field">
+                    <label for="default-model">默认模型</label>
+                    <select class="select wide" id="default-model"><option>example/model-a</option><option>example/model-b</option><option>anthropic/claude-sonnet-4-5</option></select>
+                  </div>
+                  <div class="form-actions">
+                    <button class="btn btn-primary"><svg class="i"><use href="#i-save"/></svg>保存配置</button>
+                    <button class="btn"><svg class="i"><use href="#i-refresh"/></svg>重新加载</button>
+                    <span class="hint">上次保存 11-04 09:31</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-pane" id="pane-claude">
+              <div class="panel">
+                <div class="panel-head">
+                  <strong>Claude Code 连接</strong><span class="hint">2 个配置</span>
+                  <span class="grow"></span>
+                  <button class="btn btn-sm btn-primary"><svg class="i" style="width:13px;height:13px"><use href="#i-plus"/></svg>新建配置</button>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>配置</th><th>模型映射</th><th>更新时间</th><th style="text-align:right">操作</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td><div class="cell-name">示例网关 <span class="chip green" style="margin-left:6px"><span class="dot"></span>默认</span></div><div class="cell-sub">http://127.0.0.1:8787</div></td>
+                        <td><span class="mono dim">opus→sonnet-4-5 · sonnet→qwen3-max · haiku→flash</span></td>
+                        <td><span class="mono dim">11-02 20:14</span></td>
+                        <td><div class="row-actions"><button class="btn btn-sm">编辑</button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                      </tr>
+                      <tr>
+                        <td><div class="cell-name">示例代理</div><div class="cell-sub">https://api-gateway.example.com</div></td>
+                        <td><span class="mono dim">opus→opus-4-1 · sonnet→sonnet-4-5</span></td>
+                        <td><span class="mono dim">10-25 11:08</span></td>
+                        <td><div class="row-actions"><button class="btn btn-sm">设为默认</button><button class="btn btn-sm">编辑</button><button class="icon-btn danger" title="删除" style="width:28px;height:28px"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="statusbar">
+      <span class="seg"><svg class="i"><use href="#i-branch"/></svg> main</span>
+      <span class="seg"><span class="dot ok"></span> postgres</span>
+      <span class="seg hl">4 instances · 1 running</span>
+      <span class="seg grow">design preview · mock data</span>
+      <span class="seg">UTF-8</span>
+      <span class="seg">LF</span>
+    </footer>
+  </div>
+</div>
+<div class="modal-root" id="modal-root"></div>
+<div class="toast-root" id="toast-root"></div>
+<script>
+/* ===== 详情数据 (mock, 与真实页面字段对齐) ===== */
+const REQS = {
+  '108a45b7': { title:'UI自动化提交代码需要落库', status:'已完成', chip:'cyan', orch:'已停止', orchChip:'gray', running:false, model:'example/model-a', perm:'auto', repos:2, cost:'$57.9313', done:2, total:2, active:0, failed:0, pending:0, updated:'10-21 11:40',
+    desc:'在 测试任务详情页-新功能测试节点中，选择「UI自动化」tab，点击表格中的「提交缺陷」按钮，改走接口 /cli/apiTest/bug/create 去提 bug，最终落库在 qamg_task_api_test_bug_relation 表中，case_type 为 UI_TEST。',
+    plan:'一、后端新增枚举 UI_TEST，复用 create 链路透传落库\n二、前端 FeatureTestStage 为 UI 用例接入 onCreate → createApiTestBug\n三、验收：请求走 /cli/apiTest/bug/create，关系表 case_type=UI_TEST',
+    children:[ {id:'67336ef8', role:'backend', task:'assigned', cost:'$57.93'}, {id:'243a8fc0', role:'frontend', task:'done', cost:'$23.10'} ],
+    approvals:[],
+    messages:[ {who:'user', seq:245, time:'10-21 11:39', body:'[CAM_CHILD_EVENT] child_name: 示例项目-后端\nevent: turn_completed\nlast_assistant: 已完成提交和推送。'}, {who:'work', n:3, tools:['Read ApiTestBugServiceImpl.java', 'Bash mvn -s settings.xml … compile', 'Bash git push origin HEAD']}, {who:'assistant', seq:259, time:'10-21 11:40', body:'后端提交已核实并推送，两个子实例任务均标记完成，需求已提交 review。\nHEAD = origin/feature/example-a = 4327cae，单测 13/13 通过。'} ],
+    activity:[ {t:'10-21 11:40', x:'编排实例提交验收 (finish_requirement)', c:'violet'}, {t:'10-21 11:39', x:'子实例 示例项目-后端 完成轮次', c:'green'}, {t:'10-21 09:12', x:'创建子实例 示例项目-后端 / 示例项目-前端', c:'cyan'}, {t:'10-21 09:10', x:'需求创建，准备工作区 (2 仓库)', c:'gray'} ] },
+  '7f3c21d0': { title:'缺陷面板责任人解析重构', status:'进行中', chip:'green', orch:'运行中', orchChip:'green', running:true, model:'example/model-b', perm:'auto', repos:1, cost:'$12.4080', done:1, total:3, active:1, failed:0, pending:2, updated:'3 分钟前',
+    desc:'CreateDefectPanel 的责任人/指派人解析逻辑从面板内移到统一 hook，支持按项目配置回退默认责任人。',
+    plan:'一、抽取 useDefectAssignee hook\n二、面板与自动化提单共用解析\n三、补单测覆盖回退链路',
+    children:[ {id:'243a8fc0', role:'frontend', task:'working', cost:'$8.20'}, {id:'a1b2c3d4', role:'backend', task:'blocked', cost:'$3.10'}, {id:'67336ef8', role:'qa', task:'assigned', cost:'$1.10'} ],
+    approvals:[ {id:'ap1', tool:'Bash', desc:'执行 mvn 编译验证重构后的模块', input:'{ "command": "mvn -pl quality-manager-core -am compile" }'}, {id:'ap2', tool:'Write', desc:'写入新的 hook 文件 useDefectAssignee.ts', input:'{ "file_path": "src/hooks/useDefectAssignee.ts" }'} ],
+    messages:[ {who:'user', seq:88, time:'11-24 09:02', body:'开始重构责任人解析，先抽 hook。'}, {who:'work', n:2, tools:['Read CreateDefectPanel/index.tsx', 'Grep assigneeWtId']}, {who:'assistant', seq:92, time:'11-24 09:05', body:'已定位解析逻辑，准备抽取 useDefectAssignee，等待工具授权。'} ],
+    activity:[ {t:'11-24 09:05', x:'子实例 重构-后端 挂起 2 个审批', c:'amber'}, {t:'11-24 09:02', x:'编排实例开始新一轮', c:'green'}, {t:'11-23 17:40', x:'需求创建', c:'gray'} ] },
+  'b91e04aa': { title:'编排实例崩溃自动恢复', status:'待验收', chip:'violet', orch:'已停止', orchChip:'gray', running:false, model:'example/model-a', perm:'auto', repos:1, cost:'$8.1522', done:2, total:2, active:0, failed:0, pending:0, updated:'昨天 18:02',
+    desc:'服务重启或进程退出后，编排实例支持一键恢复会话；子实例按需启动。', plan:'一、needs_resume 状态判定\n二、resume 接口恢复 CLI 会话\n三、详情页恢复入口',
+    children:[ {id:'67336ef8', role:'backend', task:'done', cost:'$6.00'}, {id:'243a8fc0', role:'frontend', task:'done', cost:'$2.15'} ],
+    approvals:[], messages:[ {who:'assistant', seq:41, time:'11-23 18:02', body:'恢复链路已完成，提交验收：resume 后会话上下文保留，子实例不自动重启。'} ],
+    activity:[ {t:'11-23 18:02', x:'编排实例提交验收', c:'violet'}, {t:'11-23 15:20', x:'需求创建', c:'gray'} ] },
+  'c5d87e19': { title:'技能挂载批量管理', status:'草稿', chip:'gray', orch:'未创建', orchChip:'gray', running:false, model:'example/model-a', perm:'auto', repos:2, cost:'$0.0000', done:0, total:0, active:0, failed:0, pending:0, updated:'11-02 09:15',
+    desc:'支持在需求级批量为子实例挂载/卸载技能，保存后统一重启生效。', plan:'', children:[], approvals:[], messages:[],
+    activity:[ {t:'11-02 09:15', x:'需求创建 (草稿)', c:'gray'} ] }
+};
+const INSTS = {
+  '67336ef8': { name:'示例项目-后端', status:'运行中', chip:'green', running:true, perm:'auto', model:'example/model-a', provider:'示例网关', git:'https://gitlab.example.com/team/quality-manager.git', branch:'feature/example-a', cost:'$57.93', turns:17, ctx:62, pid:48213, session:'sess-9f2e7c1d', created:'10-21 09:12', active:'刚刚', compactions:1, skills:['repo-conventions','api-contract'], queued:[],
+    messages:[ {who:'user', seq:240, time:'10-21 11:31', body:'编译并跑相关单测，然后提交推送。'}, {who:'work', n:3, tools:['Bash mvn … compile', 'Bash mvn … test', 'Bash git commit && git push']}, {who:'assistant', seq:245, time:'10-21 11:39', body:'BUILD SUCCESS，13 个单测通过；提交 4327cae 已推送 (fast-forward)。'} ],
+    history:[ {n:1, q:'核对 create 链路是否支持 caseType 透传', a:'支持，appendWorkKey 按 caseType 去重。'}, {n:2, q:'补充 UI_TEST 枚举与单测', a:'已新增枚举与 2 个单测。'} ],
+    tasks:[ {name:'编译验证', status:'done'}, {name:'单测 13 例', status:'done'}, {name:'提交推送', status:'done'} ],
+    compList:[ {t:'10-21 10:58', x:'182k → 96k tokens'} ],
+    approvals:[], ctxParts:[ ['系统提示',12,'#60a5fa'], ['工具定义',18,'#a78bfa'], ['消息历史',32,'#22c55e'], ['空闲',38,'#1e293b'] ] },
+  '243a8fc0': { name:'示例项目-前端', status:'空闲', chip:'gray', running:false, perm:'auto', model:'example/model-b', provider:'示例网关', git:'https://gitlab.example.com/team/quality-manager-front.git', branch:'feature/example-b', cost:'$23.10', turns:9, ctx:41, pid:48220, session:'sess-3b8a1f0e', created:'10-21 09:12', active:'12 分钟前', compactions:0, skills:['repo-conventions'], queued:[],
+    messages:[ {who:'user', seq:60, time:'10-21 10:02', body:'UI 自动化提单改走 /cli/apiTest/bug/create。'}, {who:'assistant', seq:66, time:'10-21 10:40', body:'已接入 createApiTestBug，caseType=UI_TEST；提交 243a8fc 已推送。'} ],
+    history:[ {n:1, q:'扩展 ApiTestBugCaseType', a:'已增加 UI_TEST。'} ],
+    tasks:[], compList:[], approvals:[], ctxParts:[ ['系统提示',10,'#60a5fa'], ['工具定义',14,'#a78bfa'], ['消息历史',17,'#22c55e'], ['空闲',59,'#1e293b'] ] },
+  'a1b2c3d4': { name:'巡检-worker', status:'等待审批', chip:'amber', running:true, perm:'default', model:'example/model-a', provider:'示例代理', git:'https://gitlab.example.com/team/quality-manager.git', branch:'main', cost:'$4.02', turns:3, ctx:18, pid:51277, session:'sess-77aa02bc', created:'11-24 08:00', active:'1 小时前', compactions:0, skills:[], queued:['编译通过后跑一遍冒烟用例'],
+    messages:[ {who:'user', seq:12, time:'11-24 08:00', body:'巡检 main 分支构建健康度。'}, {who:'assistant', seq:15, time:'11-24 08:20', body:'准备清理 target 目录后重新编译，等待授权。'} ],
+    history:[], tasks:[ {name:'冒烟巡检', status:'working'} ], compList:[],
+    approvals:[ {id:'ap3', tool:'Bash', desc:'清理构建产物后重新编译', input:'{ "command": "rm -rf target/ && mvn compile" }'} ],
+    ctxParts:[ ['系统提示',6,'#60a5fa'], ['工具定义',8,'#a78bfa'], ['消息历史',4,'#22c55e'], ['空闲',82,'#1e293b'] ] },
+  'orch-108a': { name:'编排-108a45b7', status:'已停止', chip:'gray', running:false, perm:'auto', model:'example/model-a', provider:'示例网关', git:'— (需求工作区)', branch:'orchestrator', cost:'$6.88', turns:21, ctx:55, pid:null, session:'sess-0d4c9e2a', created:'10-21 09:10', active:'10-21 11:40', compactions:1, skills:['api-contract'], queued:[],
+    messages:[ {who:'user', seq:1, time:'10-21 09:10', body:'拆分需求并创建子实例。'}, {who:'assistant', seq:6, time:'10-21 09:12', body:'已创建 2 个子实例：backend / frontend，契约见计划第三节。'} ],
+    history:[ {n:1, q:'核实后端提交', a:'HEAD 与远端一致，4327cae。'} ],
+    tasks:[], compList:[ {t:'10-21 11:02', x:'140k → 71k tokens'} ], approvals:[], ctxParts:[ ['系统提示',14,'#60a5fa'], ['工具定义',20,'#a78bfa'], ['消息历史',21,'#22c55e'], ['空闲',45,'#1e293b'] ] }
+};
+const LIB_SKILLS = [ {slug:'repo-conventions', type:'skill'}, {slug:'commit', type:'command'}, {slug:'api-contract', type:'skill'} ];
+const PAGE_ICON = { requirements:'i-list', instances:'i-box', projects:'i-folder', skills:'i-layers', settings:'i-settings' };
+let opened = ['requirements'];
+let activePage = 'requirements';
+const paneState = {};
+const tabsWrap = document.getElementById('ed-tabs');
+const iconFor = k => k.startsWith('req:') ? 'i-list' : k.startsWith('inst:') ? 'i-box' : PAGE_ICON[k];
+const labelFor = k => k.startsWith('req:') ? k.slice(4) : k.startsWith('inst:') ? ((INSTS[k.slice(5)] || {}).name || k.slice(5)) : k;
+function renderTabs() {
+  tabsWrap.innerHTML = '';
+  opened.forEach(key => {
+    const b = document.createElement('button');
+    b.className = 'ed-tab' + (key === activePage ? ' active' : '');
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', key === activePage);
+    b.innerHTML = '<svg class="i"><use href="#' + iconFor(key) + '"/></svg><span>' + labelFor(key) + '</span>' +
+      (opened.length > 1 ? '<span class="x" title="关闭"><svg class="i" style="width:12px;height:12px"><use href="#i-x"/></svg></span>' : '');
+    b.addEventListener('click', e => {
+      if (e.target.closest('.x')) {
+        opened = opened.filter(k => k !== key);
+        if (activePage === key) showPage(opened[opened.length - 1]);
+        else { renderTabs(); renderOpenedNav(); }
+      } else showPage(key);
+    });
+    tabsWrap.appendChild(b);
+  });
+}
+function renderOpenedNav() {
+  const g = document.getElementById('nav-opened');
+  const ds = opened.filter(k => k.includes(':'));
+  g.innerHTML = ds.length ? '<div class="nav-label">// opened</div>' + ds.map(k =>
+    '<button class="nav-item' + (k === activePage ? ' active' : '') + '" data-page="' + k + '"><svg class="i"><use href="#' + iconFor(k) + '"/></svg><span class="txt">' + labelFor(k) + '</span><span class="idx">›</span></button>').join('') : '';
+}
+function showPage(key) {
+  if (key.includes(':') && !document.getElementById('page-' + key)) renderDetail(key);
+  activePage = key;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === key));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === 'page-' + key));
+  document.querySelector('.workspace').scrollTop = 0;
+  renderTabs(); renderOpenedNav();
+}
+document.querySelector('.nav').addEventListener('click', e => {
+  const btn = e.target.closest('.nav-item');
+  if (!btn) return;
+  const key = btn.dataset.page;
+  if (!opened.includes(key)) opened.push(key);
+  showPage(key);
+});
+renderTabs(); renderOpenedNav();
+/* ===== 详情页: 公共渲染helper ===== */
+const TONE = { violet:'#a78bfa', green:'#22c55e', cyan:'#38bdf8', gray:'#64748b', amber:'#f59e0b', red:'#ef4444', blue:'#60a5fa' };
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function toast(text, type) {
+  const r = document.getElementById('toast-root');
+  const t = document.createElement('div');
+  t.className = 'toast' + (type ? ' ' + type : '');
+  t.textContent = text;
+  r.appendChild(t);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, 2600);
+}
+const modalRoot = document.getElementById('modal-root');
+function openModal(title, sub, body, width) {
+  modalRoot.innerHTML = '<div class="modal" style="width:' + (width || 720) + 'px"><div class="modal-head"><strong>' + title + '</strong>' + (sub ? '<span class="sub">' + sub + '</span>' : '') + '<button class="icon-btn x" data-act="modal-close" title="关闭"><svg class="i"><use href="#i-x"/></svg></button></div><div class="modal-body">' + body + '</div></div>';
+  modalRoot.classList.add('show');
+}
+function closeModal() { modalRoot.classList.remove('show'); modalRoot.innerHTML = ''; }
+function openConfirm(title, desc, okText, act, key, id) {
+  openModal(title, '', '<div style="font-size:12.5px;color:var(--muted)">' + desc + '</div><div class="form-actions" style="border:0;padding-top:14px"><button class="btn btn-danger" data-act="' + act + '" data-key="' + (key || '') + '" data-id="' + (id || '') + '">' + okText + '</button><button class="btn" data-act="modal-close">取消</button></div>', 520);
+}
+modalRoot.addEventListener('click', e => { if (e.target === modalRoot) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+function msgHTML(m) {
+  if (m.who === 'work') return '<div class="worksec"><div class="worksec-head" data-act="worksec"><svg class="i"><use href="#i-settings"/></svg>助手正在工作 (' + m.n + ' 个工具调用)<span style="margin-left:auto;color:var(--dim)">展开 ▾</span></div><div class="worksec-body">' + m.tools.map(t => '<div class="msg"><div class="msg-head"><span class="who tool">工具</span></div><div class="msg-body">' + esc(t) + '</div></div>').join('') + '</div></div>';
+  return '<div class="msg"><div class="msg-head"><span class="who ' + m.who + '">' + (m.who === 'user' ? '用户' : '助手') + '</span><span class="meta">#' + m.seq + ' · ' + m.time + '</span></div><div class="msg-body">' + esc(m.body) + '</div></div>';
+}
+const logHTML = list => list.map(msgHTML).join('') || '<div class="empty"><div class="t">暂无消息</div></div>';
+const emptyHTML = (t, d) => '<div class="empty"><div class="t">' + t + '</div><div style="font-size:11.5px;margin-top:4px">' + d + '</div></div>';
+function apprHTML(a, key) {
+  return '<div class="appr"><div class="appr-head"><span class="appr-tool">' + a.tool + '</span><span class="chip amber"><span class="dot"></span>待审批</span></div><div class="appr-desc">' + esc(a.desc) + '</div><div class="appr-input">' + esc(a.input) + '</div><div class="appr-actions"><button class="btn btn-sm btn-primary" data-act="allow" data-key="' + key + '" data-id="' + a.id + '">允许</button><button class="btn btn-sm btn-danger" data-act="deny" data-key="' + key + '" data-id="' + a.id + '">拒绝</button></div></div>';
+}
+const wsTabsHTML = (key, tabs, cur) => '<div class="ws-tabs">' + tabs.map(t => '<button class="ws-tab' + (t[0] === cur ? ' active' : '') + '" data-act="ws-tab" data-key="' + key + '" data-pane="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
+const paneCls = (cur, id, fill) => 'ws-pane' + (fill ? ' fill' : '') + (cur === id ? ' show' : '');
+function childCardHTML(c) {
+  const inst = INSTS[c.id] || { name: c.id, status: '已停止', chip: 'gray' };
+  return '<article class="card"><div class="card-head"><span class="card-title">' + inst.name + '</span><span class="chip ' + inst.chip + '"><span class="dot"></span>' + inst.status + '</span></div><div class="tags"><span class="tag role">' + c.role + '</span><span class="tag">' + c.task + '</span><span class="tag">#' + c.id + '</span></div><div class="card-foot"><span class="cost">' + c.cost + '</span><span class="grow"></span></div><div class="card-actions"><button class="btn btn-sm" data-act="child-open" data-id="' + c.id + '"><svg class="i" style="width:13px;height:13px"><use href="#i-open"/></svg>详情</button>' + (inst.status === '已停止' || inst.status === '空闲' ? '<button class="btn btn-sm btn-primary" data-act="child-start" data-id="' + c.id + '"><svg class="i" style="width:13px;height:13px"><use href="#i-play"/></svg>启动</button>' : '') + '<span class="grow"></span><button class="icon-btn danger" title="彻底删除" style="width:28px;height:28px" data-act="child-delete" data-id="' + c.id + '"><svg class="i" style="width:14px;height:14px"><use href="#i-trash"/></svg></button></div></article>';
+}
+/* ===== 需求详情渲染 ===== */
+function renderReq(key) {
+  const id = key.slice(4), r = REQS[id];
+  const sec = document.createElement('section');
+  sec.className = 'page'; sec.id = 'page-' + key;
+  const cur = paneState[key] || 'orch';
+  const acts = '<button class="btn" data-act="req-brief" data-key="' + key + '"><svg class="i"><use href="#i-edit"/></svg>需求描述</button><button class="btn" data-act="close-tab" data-key="' + key + '"><svg class="i"><use href="#i-x"/></svg>关闭</button>'
+    + (r.status === '草稿' ? '<button class="btn btn-primary" data-act="req-start" data-key="' + key + '"><svg class="i"><use href="#i-play"/></svg>启动编排</button>' : '')
+    + (r.status === '进行中' ? '<button class="btn btn-danger" data-act="req-cancel" data-key="' + key + '">取消需求</button>' : '')
+    + (r.status === '待验收' ? '<button class="btn btn-primary" data-act="req-accept" data-key="' + key + '">验收完成</button>' : '')
+    + (r.status === '已完成' || r.status === '已取消' ? '<button class="btn" data-act="req-reopen" data-key="' + key + '">重新打开</button>' : '')
+    + '<button class="btn btn-danger" data-act="req-delete" data-key="' + key + '"><svg class="i"><use href="#i-trash"/></svg>删除</button>';
+  const tabs = [['orch','编排'], ['children','子实例 (' + r.children.length + ')'], ['appr','待审批 (' + r.approvals.length + ')'], ['act','动态']];
+  sec.innerHTML =
+    '<div class="page-head"><div><div class="crumb">cam <b>~/requirements/' + id + '</b> $ show</div><h1>' + r.title + ' <span class="chip ' + r.chip + '" style="vertical-align:3px"><span class="dot"></span>' + r.status + '</span></h1><div class="desc mono dim">#' + id + ' · data/repos/requirements/req-' + id + '</div></div><div class="head-actions">' + acts + '</div></div>'
+    + '<div class="stats" style="grid-template-columns:repeat(5,1fr)"><div class="stat c-cyan"><div class="k">子实例</div><div class="v">' + r.done + '<small>/' + r.total + '</small></div></div><div class="stat c-green"><div class="k">活动实例</div><div class="v">' + r.active + '</div></div><div class="stat c-amber"><div class="k">待审批</div><div class="v">' + r.pending + '</div></div><div class="stat c-red"><div class="k">失败子实例</div><div class="v">' + r.failed + '</div></div><div class="stat c-violet"><div class="k">累计费用</div><div class="v" style="font-size:17px">' + r.cost + '</div></div></div>'
+    + '<div class="toolbar" style="margin-bottom:14px"><span class="count" style="margin:0">编排实例 <span class="chip ' + r.orchChip + '"><span class="dot"></span>' + r.orch + '</span></span><span class="count" style="margin:0">Git 仓库 <b>' + r.repos + '</b></span><span class="count" style="margin:0">默认模型 <b>' + r.model + '</b></span><span class="count" style="margin:0">权限 <b>' + r.perm + '</b></span></div>'
+    + '<div class="panel">' + wsTabsHTML(key, tabs, cur)
+    + '<div class="' + paneCls(cur, 'orch', true) + '" data-pane="orch">'
+    + (r.running ? '' : '<div style="padding:14px 18px 0"><div class="callout" style="margin:0;border-color:rgba(245,158,11,.35);border-left-color:var(--amber);background:rgba(245,158,11,.06)"><svg class="i" style="color:var(--amber)"><use href="#i-info"/></svg><span><b style="color:var(--fg)">编排实例未运行</b> — 请先点击「启动编排」或「恢复编排」，再发送消息。</span></div></div>')
+    + '<div class="log">' + logHTML(r.messages) + '</div>'
+    + '<div class="composer"><div class="composer-row"><textarea class="composer-input" data-role="draft" ' + (r.running ? 'placeholder="给编排实例发消息，例如补充需求或调整拆分… (Enter 发送)"' : 'disabled placeholder="编排实例未运行"') + '></textarea><button class="btn btn-primary" data-act="req-send" data-key="' + key + '" ' + (r.running ? '' : 'disabled') + '><svg class="i"><use href="#i-open"/></svg>发送</button></div></div></div>'
+    + '<div class="' + paneCls(cur, 'children') + '" data-pane="children"><div class="grid">' + (r.children.map(childCardHTML).join('') || emptyHTML('还没有子实例', '启动编排后创建子实例')) + '</div></div>'
+    + '<div class="' + paneCls(cur, 'appr') + '" data-pane="appr">' + (r.approvals.map(a => apprHTML(a, key)).join('') || emptyHTML('当前没有挂起的审批', '需要授权的工具调用会出现在这里')) + '</div>'
+    + '<div class="' + paneCls(cur, 'act') + '" data-pane="act">' + r.activity.map(a => '<div class="act-row"><span class="t">' + a.t + '</span><span class="dot" style="background:' + TONE[a.c] + ';margin-top:5px"></span><span>' + esc(a.x) + '</span></div>').join('') + '</div>'
+    + '</div>';
+  document.querySelector('.workspace').appendChild(sec);
+}
+/* ===== 实例详情渲染 ===== */
+function renderInst(key) {
+  const id = key.slice(5), v = INSTS[id];
+  const sec = document.createElement('section');
+  sec.className = 'page'; sec.id = 'page-' + key;
+  const cur = paneState[key] || 'log';
+  const models = ['example/model-a','example/model-b','anthropic/claude-sonnet-4-5'];
+  const tabs = [['log','实时日志 (' + v.messages.length + ')'], ['history','历史轮次' + (v.history.length ? ' (' + v.history.length + ')' : '')], ['sub','子任务' + (v.tasks.length ? ' (' + v.tasks.length + ')' : '')], ['comp','上下文压缩' + (v.compactions ? ' (' + v.compactions + ')' : '')], ['ctx','上下文占用'], ['appr','待审批 (' + v.approvals.length + ')']];
+  const sendBtn = '<button class="btn btn-primary" data-act="inst-send" data-key="' + key + '" ' + (v.running ? 'hidden' : '') + '><svg class="i"><use href="#i-open"/></svg>发送</button><button class="btn btn-danger" data-act="inst-stop" data-key="' + key + '" ' + (v.running ? '' : 'hidden') + '><svg class="i"><use href="#i-stop"/></svg>停止</button>';
+  sec.innerHTML =
+    '<div class="page-head"><div><div class="crumb">cam <b>~/instances/' + id + '</b> $ attach</div><h1>' + v.name + ' <span class="chip ' + v.chip + '" style="vertical-align:3px"><span class="dot"></span>' + v.status + '</span></h1><div class="desc mono dim">#' + id + (v.running ? ' · <span style="color:var(--green)">turn active</span>' : '') + '</div></div><div class="head-actions"><button class="btn" data-act="close-tab" data-key="' + key + '"><svg class="i"><use href="#i-x"/></svg>关闭</button><button class="btn btn-primary" data-act="inst-skills" data-key="' + key + '"><svg class="i"><use href="#i-settings"/></svg>管理技能挂载</button><button class="btn btn-danger" data-act="inst-restart" data-key="' + key + '"><svg class="i"><use href="#i-refresh"/></svg>重启</button><button class="btn btn-danger" data-act="inst-purge" data-key="' + key + '"><svg class="i"><use href="#i-trash"/></svg>清除</button></div></div>'
+    + '<div class="runtime-bar"><div class="rt-field"><span class="k">权限模式</span><select class="select sm" data-role="perm" data-key="' + key + '">' + ['plan','default','auto','acceptEdits','bypass'].map(p => '<option' + (p === v.perm ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div><div class="rt-field"><span class="k">模型</span><select class="select sm" data-role="model" data-key="' + key + '" ' + (v.status === '已停止' ? 'disabled' : '') + '>' + models.map(m => '<option' + (m === v.model ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div><div class="rt-field"><span class="k">Claude Code 配置</span><select class="select sm" data-role="provider" data-key="' + key + '"><option' + (v.provider === '示例网关' ? ' selected' : '') + '>示例网关</option><option' + (v.provider === '示例代理' ? ' selected' : '') + '>示例代理</option></select></div><div class="rt-hint">运行参数可实时调整 <button class="btn btn-sm" data-act="inst-more" data-key="' + key + '"><svg class="i" style="width:13px;height:13px"><use href="#i-info"/></svg>更多信息</button></div></div>'
+    + '<div class="panel">' + wsTabsHTML(key, tabs, cur)
+    + '<div class="' + paneCls(cur, 'log', true) + '" data-pane="log"><div class="log">' + logHTML(v.messages) + '</div><div class="composer">'
+    + (v.skills.length ? '<div class="skill-chips">' + v.skills.map(s => '<button class="skill-chip on" data-act="skill-token" data-slug="' + s + '">/' + s + '</button>').join('') + '</div>' : '')
+    + (v.queued.length ? '<div class="queue-row"><svg class="i" style="width:12px;height:12px"><use href="#i-clock"/></svg>排队中 (' + v.queued.length + ') · 当前轮结束后按序发送' + v.queued.map((q, i) => '<span class="queue-tag">' + (i + 1) + '. ' + esc(q) + '<span class="x" data-act="queue-cancel" data-key="' + key + '" data-idx="' + i + '"><svg class="i" style="width:11px;height:11px"><use href="#i-x"/></svg></span></span>').join('') + '</div>' : '')
+    + '<div class="composer-row"><textarea class="composer-input" data-role="draft" data-key="' + key + '" placeholder="' + (v.running ? '实例正在运行 — 输入指令后可选择排队或直接引导… (Enter 发送)' : '给 Claude 发送一条指令… (Enter 发送)') + '"></textarea><button class="icon-btn" title="上传图片" data-act="img"><svg class="i"><use href="#i-copy"/></svg></button>' + sendBtn + '</div></div></div>'
+    + '<div class="' + paneCls(cur, 'history') + '" data-pane="history">' + (v.history.map(h => '<div class="round-sum" data-act="round"><span class="tag">第 ' + h.n + ' 轮</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(h.q) + '</span><span style="color:var(--dim)">展开 ▾</span></div><div class="round-body">' + msgHTML({ who:'user', seq:h.n * 10, time:'历史', body:h.q }) + msgHTML({ who:'assistant', seq:h.n * 10 + 5, time:'历史', body:h.a }) + '</div>').join('') || emptyHTML('暂无历史轮次', '已完成的轮次会折叠显示在这里')) + '</div>'
+    + '<div class="' + paneCls(cur, 'sub') + '" data-pane="sub">' + (v.tasks.map(t => '<div class="act-row"><span class="dot" style="background:' + (t.status === 'done' ? TONE.green : TONE.amber) + ';margin-top:5px"></span><span style="flex:1">' + t.name + '</span><span class="chip ' + (t.status === 'done' ? 'green' : 'amber') + '"><span class="dot"></span>' + (t.status === 'done' ? '已完成' : '进行中') + '</span></div>').join('') || emptyHTML('暂无子任务', '子 agent 任务会出现在这里')) + '</div>'
+    + '<div class="' + paneCls(cur, 'comp') + '" data-pane="comp">' + (v.compList.map(c => '<div class="act-row"><span class="t">' + c.t + '</span><span class="mono cyan">' + c.x + '</span></div>').join('') || emptyHTML('暂无上下文压缩', '压缩发生时会记录在这里')) + '</div>'
+    + '<div class="' + paneCls(cur, 'ctx') + '" data-pane="ctx"><div class="ctx-bar">' + v.ctxParts.map(p => '<i style="width:' + p[1] + '%;background:' + p[2] + '" title="' + p[0] + ' ' + p[1] + '%"></i>').join('') + '</div><div class="ctx-legend">' + v.ctxParts.map(p => '<span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:' + p[2] + '"></span>' + p[0] + ' ' + p[1] + '%</span>').join('') + '</div><div class="kv"><div><div class="k">输入 tokens</div><div class="v">48.2k</div></div><div><div class="k">输出 tokens</div><div class="v">9.6k</div></div><div><div class="k">上下文占用</div><div class="v">' + v.ctx + '%</div></div><div><div class="k">对话轮次</div><div class="v">' + v.turns + ' 轮</div></div></div></div>'
+    + '<div class="' + paneCls(cur, 'appr') + '" data-pane="appr">' + (v.approvals.map(a => apprHTML(a, key)).join('') || emptyHTML('当前没有挂起的审批', '需要授权的工具调用会出现在这里')) + '</div>'
+    + '</div>';
+  document.querySelector('.workspace').appendChild(sec);
+}
+function renderDetail(key) { key.startsWith('req:') ? renderReq(key) : renderInst(key); }
+function rerender(key) {
+  const old = document.getElementById('page-' + key);
+  if (old) old.remove();
+  renderDetail(key);
+  document.getElementById('page-' + key).classList.add('show');
+}
+function openDetail(key) {
+  if (!opened.includes(key)) opened.push(key);
+  showPage(key);
+}
+/* ===== 详情页: 交互委托 (1/2) ===== */
+function srcOf(key){ return key.startsWith('req:') ? REQS[key.slice(4)] : INSTS[key.slice(5)]; }
+const REQ_IDS=['108a45b7','7f3c21d0','b91e04aa','c5d87e19'];
+const INST_IDS=['67336ef8','243a8fc0','a1b2c3d4','orch-108a'];
+function syncListChips(){
+  document.querySelectorAll('#req-grid .card').forEach((c,i)=>{ const r=REQS[REQ_IDS[i]]; const chip=c.querySelector('.chip'); chip.className='chip '+r.chip; chip.innerHTML='<span class="dot"></span>'+r.status; c.dataset.status=r.status; });
+  document.querySelectorAll('#page-instances .card').forEach((c,i)=>{ const v=INSTS[INST_IDS[i]]; const chip=c.querySelector('.chip'); chip.className='chip '+v.chip; chip.innerHTML='<span class="dot"></span>'+v.status; });
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, key = el.dataset.key, id = el.dataset.id;
+  const v = key ? srcOf(key) : null;
+  switch(act){
+    case 'modal-close': closeModal(); break;
+    case 'ws-tab': { paneState[key]=el.dataset.pane; const sec=document.getElementById('page-'+key); sec.querySelectorAll('.ws-tab').forEach(t=>t.classList.toggle('active',t===el)); sec.querySelectorAll('.ws-pane').forEach(p=>p.classList.toggle('show',p.dataset.pane===el.dataset.pane)); break; }
+    case 'worksec': { const w=el.closest('.worksec'); w.classList.toggle('open'); el.querySelector('span').textContent=w.classList.contains('open')?'收起 ▴':'展开 ▾'; break; }
+    case 'round': el.classList.toggle('open'); break;
+    case 'close-tab': opened=opened.filter(k=>k!==key); showPage(opened[opened.length-1]||'requirements'); break;
+    case 'child-open': openDetail('inst:'+id); break;
+    case 'child-start': { const t=INSTS[id]; t.status='运行中'; t.chip='green'; t.running=true; toast('已发起启动'); syncListChips(); if(activePage.includes(':')) rerender(activePage); break; }
+    case 'child-delete': openConfirm('彻底删除该子实例？','此操作不可恢复: 将清除记录与历史。','删除','child-delete-ok',activePage,id); break;
+    case 'child-delete-ok': { const r=REQS[activePage.slice(4)]; r.children=r.children.filter(c=>c.id!==id); toast('已删除子实例'); closeModal(); rerender(activePage); break; }
+    case 'req-brief': openModal('需求描述','#'+key.slice(4),'<div class="msg-body">'+esc(v.desc)+'</div>'+(v.plan?'<div style="border-top:1px solid var(--border);margin:14px 0;padding-top:12px;font:600 11px var(--mono);color:var(--dim)">当前计划</div><div class="msg-body">'+esc(v.plan)+'</div>':'')); break;
+    case 'req-send': { const ta=document.getElementById('page-'+key).querySelector('[data-role=draft]'); const text=ta.value.trim(); if(!text||!v.running) return; v.messages.push({who:'user',seq:900+v.messages.length,time:'刚刚',body:text}); toast('已发送给编排实例'); rerender(key); break; }
+    case 'req-start': v.status='进行中'; v.chip='green'; v.running=true; v.orch='运行中'; v.orchChip='green'; toast('编排实例启动中'); syncListChips(); rerender(key); break;
+    case 'req-cancel': openConfirm('取消该需求？','将停止编排实例与所有活动子实例，记录与工作区保留。','取消需求','req-cancel-ok',key); break;
+    case 'req-cancel-ok': v.status='已取消'; v.chip='gray'; v.running=false; v.orch='已停止'; v.orchChip='gray'; toast('需求已取消'); closeModal(); syncListChips(); rerender(key); break;
+    case 'req-accept': v.status='已完成'; v.chip='cyan'; toast('验收完成'); syncListChips(); rerender(key); break;
+    case 'req-reopen': v.status='进行中'; v.chip='green'; toast('需求已重新打开'); syncListChips(); rerender(key); break;
+    case 'req-delete': openConfirm('彻底删除该需求？','将删除需求、编排实例与子实例及其历史，不可恢复。','彻底删除','req-delete-ok',key); break;
+    case 'req-delete-ok': { toast('已删除'); closeModal(); opened=opened.filter(k=>k!==key); const card=[...document.querySelectorAll('#req-grid .card')].find(c=>c.dataset.text.includes(key.slice(4))); if(card) card.style.display='none'; showPage(opened[opened.length-1]||'requirements'); break; }
+    case 'inst-more': openModal('实例信息', v.name+' · #'+key.slice(5), '<div class="kv">'+[['Git 来源',v.git+' @ '+v.branch],['累计费用',v.cost],['会话 ID',v.session],['PID',v.pid??'-'],['创建时间',v.created],['上次活跃',v.active],['对话轮次',v.turns+' 轮'],['上下文压缩',v.compactions?v.compactions+' 次':'暂无']].map(f=>'<div><div class="k">'+f[0]+'</div><div class="v">'+esc(f[1])+'</div></div>').join('')+'</div>',760); break;
+    case 'inst-skills': openModal('管理技能挂载','挂载集在实例启动时读取，保存后会就地重启实例','<div class="skill-chips" style="margin-bottom:14px">'+LIB_SKILLS.map(s=>'<button class="skill-chip'+(v.skills.includes(s.slug)?' on':'')+'" data-act="skill-toggle" data-slug="'+s.slug+'">'+s.slug+' · '+s.type+'</button>').join('')+'</div><div style="font-size:11.5px;color:var(--dim);margin-bottom:14px">点击切换挂载；保存后就地重启实例生效。</div><div class="form-actions" style="border:0;padding-top:0"><button class="btn btn-primary" data-act="skills-save" data-key="'+key+'">保存</button><button class="btn" data-act="modal-close">取消</button></div>'); break;
+    case 'skill-toggle': el.classList.toggle('on'); break;
+    case 'skills-save': { v.skills=[...modalRoot.querySelectorAll('.skill-chip.on')].map(c=>c.dataset.slug); toast('已保存，实例将就地重启'); closeModal(); rerender(key); break; }
+    case 'skill-token': { const ta=document.getElementById('page-'+key).querySelector('[data-role=draft]'); const tok='/'+el.dataset.slug+' '; ta.value=ta.value.startsWith(tok)?ta.value.slice(tok.length):tok+ta.value; ta.focus(); break; }
+    case 'inst-restart': openConfirm('确认重启该实例？','重启会结束当前会话并启动新会话，未保存上下文将丢失。','重启','inst-restart-ok',key); break;
+    case 'inst-restart-ok': toast('已发起重启'); closeModal(); rerender(key); break;
+    case 'inst-purge': openConfirm('确认彻底删除该实例？','此操作不可恢复: 将清除记录、事件/任务/审批历史与插件目录。','删除','inst-purge-ok',key); break;
+    case 'inst-purge-ok': { toast('已彻底删除'); closeModal(); opened=opened.filter(k=>k!==key); const card=[...document.querySelectorAll('#page-instances .card')][INST_IDS.indexOf(key.slice(5))]; if(card) card.style.display='none'; showPage(opened[opened.length-1]||'requirements'); break; }
+  }
+});
+/* ===== 详情页: 交互委托 (2/2) ===== */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, key = el.dataset.key, id = el.dataset.id;
+  const v = key ? srcOf(key) : null;
+  const draftOf = k => document.getElementById('page-'+k).querySelector('[data-role=draft]');
+  switch(act){
+    case 'inst-stop': openConfirm('确认停止当前轮会话？','将中断本轮对话和进行中的工具调用，已经产生的修改不会回滚。只停止本轮，实例进程与会话上下文都会保留。','停止','inst-stop-ok',key); break;
+    case 'inst-stop-ok': v.running=false; v.status='空闲'; v.chip='gray'; toast('已请求停止当前轮'); closeModal(); syncListChips(); rerender(key); break;
+    case 'inst-send': { const text=draftOf(key).value.trim(); if(!text) return;
+      if(v.running){ openModal('实例正在运行中','当前轮尚未结束，请选择这条指令的发送方式','<div class="send-choice"><button class="send-opt" data-act="send-queue" data-key="'+key+'"><span class="ic" style="background:rgba(96,165,250,.15);color:var(--blue)"><svg class="i"><use href="#i-clock"/></svg></span><span><strong>排队发送</strong><span class="d">等当前轮结束后自动发送，不打断正在执行的任务</span></span></button><button class="send-opt" data-act="send-steer" data-key="'+key+'"><span class="ic" style="background:rgba(239,68,68,.15);color:var(--red)"><svg class="i"><use href="#i-stop"/></svg></span><span><strong>直接引导</strong><span class="d">立即中断当前轮，并把这条指令作为新一轮发送</span></span></button></div>',520); }
+      else { v.messages.push({who:'user',seq:900+v.messages.length,time:'刚刚',body:text}); toast('指令已发送'); rerender(key); } break; }
+    case 'send-queue': { v.queued.push(draftOf(key).value.trim()); toast('已加入排队，当前轮结束后自动发送'); closeModal(); rerender(key); break; }
+    case 'send-steer': { v.messages.push({who:'user',seq:900+v.messages.length,time:'刚刚',body:draftOf(key).value.trim()}); toast('已中断当前轮并发送指令'); closeModal(); rerender(key); break; }
+    case 'queue-cancel': v.queued.splice(+el.dataset.idx,1); toast('已取消排队消息'); rerender(key); break;
+    case 'img': toast('图片上传为演示占位','warn'); break;
+    case 'allow': { const a=v.approvals.find(x=>x.id===id); openModal('允许工具: '+a.tool,'','<div class="appr-input">'+esc(a.input)+'</div><div class="form-actions" style="border:0;padding-top:14px"><button class="btn btn-primary" data-act="allow-ok" data-key="'+key+'" data-id="'+id+'">确认允许</button><button class="btn" data-act="modal-close">取消</button></div>',560); break; }
+    case 'allow-ok': v.approvals=v.approvals.filter(a=>a.id!==id); if(key.startsWith('req:')) v.pending=v.approvals.length; toast('已允许工具调用'); closeModal(); rerender(key); break;
+    case 'deny': openModal('拒绝工具调用','','<textarea class="composer-input" data-role="deny-reason" placeholder="填写拒绝原因 (必填, 会作为 message 回传给 CLI)" style="width:100%"></textarea><div class="form-actions" style="border:0;padding-top:14px"><button class="btn btn-danger" data-act="deny-ok" data-key="'+key+'" data-id="'+id+'">确认拒绝</button><button class="btn" data-act="modal-close">取消</button></div>',560); break;
+    case 'deny-ok': { const reason=modalRoot.querySelector('[data-role=deny-reason]').value.trim(); if(!reason){ toast('拒绝审批需要填写原因','warn'); return; } v.approvals=v.approvals.filter(a=>a.id!==id); if(key.startsWith('req:')) v.pending=v.approvals.length; toast('已拒绝工具调用'); closeModal(); rerender(key); break; }
+    case 'provider-ok': v.provider=v.provider==='示例网关'?'示例代理':'示例网关'; toast('已切换为「'+v.provider+'」, 实例已重启'); closeModal(); rerender(key); break;
+    case 'list-stop': openConfirm('确认终止该实例？','将停止实例进程，会话上下文保留，可再次启动。','终止','list-stop-ok',key); break;
+    case 'list-stop-ok': v.running=false; v.status='已停止'; v.chip='gray'; toast('实例已终止'); closeModal(); syncListChips(); if(document.getElementById('page-'+key)) rerender(key); break;
+  }
+});
+document.querySelector('.workspace').addEventListener('input', e => {
+  const ta = e.target.closest('[data-role=draft]');
+  if (!ta || !ta.dataset.key || !ta.dataset.key.startsWith('inst:')) return;
+  const v = INSTS[ta.dataset.key.slice(5)];
+  const row = ta.closest('.composer-row');
+  const empty = !ta.value.trim();
+  row.querySelector('[data-act=inst-send]').hidden = v.running && empty;
+  row.querySelector('[data-act=inst-stop]').hidden = !(v.running && empty);
+});
+document.querySelector('.workspace').addEventListener('change', e => {
+  const sel = e.target.closest('select[data-role]');
+  if (!sel) return;
+  const v = srcOf(sel.dataset.key);
+  if (sel.dataset.role==='perm'){ v.perm=sel.value; toast('权限模式已切换为 '+sel.value); }
+  if (sel.dataset.role==='model'){ v.model=sel.value; toast('模型已切换为 '+sel.value); }
+  if (sel.dataset.role==='provider'){ openConfirm('切换 Claude Code 配置?','实例将就地重启以注入新的连接配置: CLI 侧为全新会话 (无 resume)，管理侧消息日志保留。','切换并重启','provider-ok',sel.dataset.key); }
+});
+/* 列表卡片 → 详情标签 */
+document.querySelectorAll('#req-grid .card').forEach((c,i)=>c.addEventListener('click',()=>openDetail('req:'+REQ_IDS[i])));
+document.querySelectorAll('#page-instances .card').forEach((c,i)=>{
+  const id=INST_IDS[i];
+  const btns=[...c.querySelectorAll('.card-actions button')];
+  const find=t=>btns.find(b=>b.textContent.includes(t));
+  const d=find('详情'), s=find('终止'), st=find('启动'), tr=c.querySelector('.icon-btn');
+  if(d){ d.dataset.act='child-open'; d.dataset.id=id; }
+  if(s){ s.dataset.act='list-stop'; s.dataset.key='inst:'+id; }
+  if(st){ st.dataset.act='child-start'; st.dataset.id=id; }
+  if(tr){ tr.dataset.act='inst-purge'; tr.dataset.key='inst:'+id; }
+  c.addEventListener('click',e=>{ if(e.target.closest('button'))return; openDetail('inst:'+id); });
+});
+document.querySelectorAll('.subnav-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.subnav-item').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.settings-pane').forEach(p => p.classList.toggle('show', p.id === 'pane-' + btn.dataset.pane));
+  });
+});
+const reqSearch = document.getElementById('req-search');
+const reqFilter = document.getElementById('req-filter');
+const reqCards = [...document.querySelectorAll('#req-grid .card')];
+function filterReqs() {
+  const q = reqSearch.value.trim().toLowerCase();
+  const s = reqFilter.value;
+  let n = 0;
+  reqCards.forEach(c => {
+    const ok = (!q || c.dataset.text.toLowerCase().includes(q)) && (!s || c.dataset.status === s);
+    c.style.display = ok ? '' : 'none';
+    if (ok) n++;
+  });
+  document.getElementById('req-count').textContent = n;
+}
+reqSearch.addEventListener('input', filterReqs);
+reqFilter.addEventListener('change', filterReqs);
+document.getElementById('skill-filter').addEventListener('change', e => {
+  const v = e.target.value;
+  document.querySelectorAll('#skill-rows tr').forEach(tr => {
+    tr.style.display = !v || tr.dataset.type === v ? '' : 'none';
+  });
+});
+</script>
+</body>
+</html>

@@ -32,6 +32,12 @@ backend/.venv/
 # pytest 缓存
 .pytest_cache/
 
+# TypeScript 增量构建缓存
+*.tsbuildinfo
+
+# 临时调试数据
+*_tmp.*
+
 # 本机 IDE 技能安装 (Qoder skills)
 .qoder/
 skills-lock.json

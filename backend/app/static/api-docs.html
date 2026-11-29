@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Code Agent Manager - API 文档</title>
+    <script src="/static/scalar.min.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      Scalar.createApiReference('#app', {
+        url: '/openapi.json',
+        theme: params.get('theme') || 'default',
+        darkMode: params.get('dark') === '1',
+      });
+    </script>
+  </body>
+</html>
