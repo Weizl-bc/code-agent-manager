@@ -940,6 +940,7 @@ export interface SkillIterationDetail {
   versions: SkillVersion[]
   test_sets: SkillTestSet[]
   batches: SkillTestBatch[]
+  has_runs: boolean
 }
 
 export interface CreateSkillIterationPayload {
@@ -1022,6 +1023,8 @@ export interface SkillIterationComparison {
   test_set_id: string
   base_version_id: string | null
   target_version_id: string | null
+  aligned_case_count: number
+  coverage_mismatch: boolean
   versions: VersionMetrics[]
   cases: CaseComparisonRow[]
   runs: ComparisonRun[]

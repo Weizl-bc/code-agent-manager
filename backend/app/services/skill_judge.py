@@ -22,6 +22,7 @@ _DEFAULT_RUBRIC = (
 _FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
 _MAX_OUTPUT = 12000
 _MAX_TASK = 8000
+_MAX_SKILL = 12000
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -34,8 +35,11 @@ def _build_prompt(run: Any, iteration: Any, expected: str) -> str:
     parts = [
         "你是一个严格的 skill 测试评委。请对下面这次 skill 运行的最终结果打分。",
         f"评判标准:\n{rubric}",
-        f"测试任务:\n{_truncate(run.rendered_prompt, _MAX_TASK)}",
     ]
+    skill_text = getattr(run, "skill_text", "") or ""
+    if skill_text.strip():
+        parts.append(f"待遵循的 Skill 指引 (SKILL.md):\n{_truncate(skill_text, _MAX_SKILL)}")
+    parts.append(f"测试任务:\n{_truncate(run.rendered_prompt, _MAX_TASK)}")
     if expected:
         parts.append(f"期望输出/验收要点:\n{_truncate(expected, _MAX_TASK)}")
     parts.append(f"实际最终输出:\n{_truncate(run.final_output, _MAX_OUTPUT)}")

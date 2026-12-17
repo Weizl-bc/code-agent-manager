@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 
 import pytest
@@ -27,6 +28,17 @@ def client(tmp_path):
         yield c, store, runs, it
 
 
+def _wait_batch_terminal(c, iteration_id, batch_id, timeout=10):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        items = c.get(f"/api/skill-iterations/{iteration_id}/batches").json()["items"]
+        b = next((x for x in items if x["id"] == batch_id), None)
+        if b and b["status"] in ("succeeded", "failed", "stopped"):
+            return b
+        time.sleep(0.05)
+    raise AssertionError("batch not terminal in time")
+
+
 def _create_iteration(client):
     c = client[0]
     resp = c.post("/api/skill-iterations", json={
@@ -46,6 +58,7 @@ def test_iteration_crud_and_detail(client):
     assert lst["total"] == 1 and lst["items"][0]["latest_version"] == 1
     detail = c.get(f"/api/skill-iterations/{iid}").json()
     assert len(detail["versions"]) == 1 and len(detail["test_sets"]) == 1
+    assert detail["has_runs"] is False
     upd = c.put(f"/api/skill-iterations/{iid}", json={"name": "改名", "judge_enabled": True})
     assert upd.json()["name"] == "改名" and upd.json()["judge_enabled"] is True
     assert c.get("/api/skill-iterations/nope").status_code == 404
@@ -85,6 +98,8 @@ def test_batch_runs_score_comparison(client):
     b1 = c.post(f"/api/skill-iterations/{iid}/runs", json={"version_id": v1, "test_set_id": sid})
     assert b1.status_code == 201
     assert drive_batch(runs, store, 2)
+    assert _wait_batch_terminal(c, iid, b1.json()["id"])["status"] == "succeeded"
+    assert c.get(f"/api/skill-iterations/{iid}").json()["has_runs"] is True
     runs1 = c.get(f"/api/skill-iterations/{iid}/runs", params={"batch_id": b1.json()["id"]}).json()
     assert runs1["total"] == 2
     for r in runs1["items"]:
@@ -93,6 +108,7 @@ def test_batch_runs_score_comparison(client):
         assert sc.json()["score"] == 60 and sc.json()["scored_by"] == "manual"
     b2 = c.post(f"/api/skill-iterations/{iid}/runs", json={"version_id": v2, "test_set_id": sid})
     assert drive_batch(runs, store, 4)
+    assert _wait_batch_terminal(c, iid, b2.json()["id"])["status"] == "succeeded"
     for r in c.get(f"/api/skill-iterations/{iid}/runs", params={"batch_id": b2.json()["id"]}).json()["items"]:
         c.put(f"/api/skill-tests/{r['id']}/score", json={"score": 85, "reason": "好"})
     comp = c.get(f"/api/skill-iterations/{iid}/comparison",
@@ -103,6 +119,27 @@ def test_batch_runs_score_comparison(client):
     assert len(comp["runs"]) == 4
     assert sorted(r["score"] for r in comp["runs"]) == [60, 60, 85, 85]
     assert all(r["version"] and r["case_name"] for r in comp["runs"])
+
+
+def test_batch_conflict_guards_api(client):
+    c, store, runs, it = client
+    iid = _create_iteration(client)["id"]
+    detail = c.get(f"/api/skill-iterations/{iid}").json()
+    sid = detail["test_sets"][0]["id"]
+    v1 = detail["versions"][0]["id"]
+    b1 = c.post(f"/api/skill-iterations/{iid}/runs", json={"version_id": v1, "test_set_id": sid})
+    assert b1.status_code == 201
+    dup = c.post(f"/api/skill-iterations/{iid}/runs", json={"version_id": v1, "test_set_id": sid})
+    assert dup.status_code == 409
+    assert c.delete(f"/api/skill-iterations/{iid}").status_code == 409
+    c.post(f"/api/skill-iterations/{iid}/batches/{b1.json()['id']}/stop")
+    assert _wait_batch_terminal(c, iid, b1.json()["id"])["status"] == "stopped"
+    # 终态后可重新发起, 停止后可删除
+    b2 = c.post(f"/api/skill-iterations/{iid}/runs", json={"version_id": v1, "test_set_id": sid})
+    assert b2.status_code == 201
+    c.post(f"/api/skill-iterations/{iid}/batches/{b2.json()['id']}/stop")
+    assert _wait_batch_terminal(c, iid, b2.json()["id"])["status"] == "stopped"
+    assert c.delete(f"/api/skill-iterations/{iid}").status_code == 204
 
 
 def test_add_version_normalizes_name_api(client):

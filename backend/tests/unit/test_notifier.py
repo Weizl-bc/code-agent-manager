@@ -285,7 +285,8 @@ def test_run_failed_alerts_once_per_batch(tmp_path):
     assert _wait_until(lambda: bool(fake.sent))
     failed_alerts = [t for t, _ in fake.sent if "用例失败" in t]
     assert len(failed_alerts) == 1  # 同批次只推首条
-    assert any("完成" in t for t, _ in fake.sent)  # 批次终态汇总仍推送
+    # 全部用例失败 → 批次终态为失败, 汇总仍推送
+    assert any("Skill 测试失败" in t for t, _ in fake.sent)
 
 
 def test_disabled_event_skips_notification(tmp_path):

@@ -76,6 +76,7 @@ def test_context_window_default_and_override(tmp_path):
     b1 = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=default_set["id"])
     assert b1.context_window == 200_000
     assert drive_batch(runs, store, 1)
+    assert wait_batch(it, b1.id)
     assert pm.created[-1]["extra_env"] == {
         "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "200000",
         "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000",
@@ -291,6 +292,10 @@ def test_model_roundtrips():
     assert SkillTestCase.from_dict(c.to_dict()).params == {"a": "1", "b": "2"}
     b = SkillTestBatch(it.id, v.id, s.id, case_ids=[c.id], total_cases=1)
     assert SkillTestBatch.from_dict(b.to_dict()).case_ids == [c.id]
+    snap = {"case_id": c.id, "name": "c", "params": {"a": "1", "b": "2"}, "expected": "e"}
+    b2 = SkillTestBatch(it.id, v.id, s.id, case_snapshots=[snap], total_cases=1)
+    assert b2.case_ids == [c.id] and b2.case_snapshots == [snap]
+    assert SkillTestBatch.from_dict(b2.to_dict()).case_snapshots == [snap]
     r = SkillTestRun("r", "slug", "txt", iteration_id=it.id, score=88.5,
                      input_tokens=10, duration_ms=99, scored_by="ai")
     rr = SkillTestRun.from_dict(r.to_dict())
@@ -441,6 +446,159 @@ def test_batch_sequential_and_comparison(tmp_path):
     assert all(r["verdict"] == "pending" for r in comp["runs"])
 
 
+def test_batch_snapshot_isolates_case_edits(tmp_path):
+    store, pm, runs, it = build(tmp_path)
+    iteration = it.create_iteration(name="快照", skill_text=SKILL_TEXT, param_keys=["a"], judge_enabled=False)
+    set_id = it.list_sets(iteration.id)[0]["id"]
+    case = it.list_cases(set_id)[0]
+    it.update_case(case["id"], params={"a": "old"}, expected="旧期望")
+    v1 = it.list_versions(iteration.id)[0]
+    batch = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    stored = it._get_batch(batch.id)
+    assert stored.case_snapshots[0]["params"] == {"a": "old"}
+    assert stored.case_snapshots[0]["expected"] == "旧期望"
+    # 批次启动后改用例, 不影响已快照批次
+    it.update_case(case["id"], params={"a": "new"}, expected="新期望")
+    assert drive_batch(runs, store, 1)
+    assert wait_batch(it, batch.id)
+    batch_runs = runs.list(batch_id=batch.id)
+    assert len(batch_runs) == 1 and batch_runs[0].params == {"a": "old"}
+    assert it._expected_for_run(batch_runs[0]) == "旧期望"
+    # 后续新批次使用新取值与期望
+    b2 = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    assert b2.case_snapshots[0]["params"] == {"a": "new"}
+    assert b2.case_snapshots[0]["expected"] == "新期望"
+    assert drive_batch(runs, store, 2)
+    assert wait_batch(it, b2.id)
+
+
+def test_version_files_freeze_after_reference(tmp_path):
+    store, pm, runs, it = build(tmp_path)
+    iteration = it.create_iteration(
+        name="冻结", skill_text=SKILL_TEXT, param_keys=["a"], judge_enabled=False,
+        files=[{"path": "scripts/a.py", "content": "print(1)"}],
+    )
+    set_id = it.list_sets(iteration.id)[0]["id"]
+    v1 = it.list_versions(iteration.id)[0]
+    v2 = it.add_version(iteration.id, skill_text=SKILL_TEXT_V2)
+    # 未被引用前可改
+    it.add_version_file(v2.id, path="reference/helper.py", content="Y=3")
+    it.delete_version_file(v2.id, "scripts/a.py")
+    # 批次引用 v1 后 v1 冻结 (即使尚无 run)
+    it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    with pytest.raises(SkillIterationConflictError):
+        it.add_version_file(v1["id"], path="reference/x.py", content="x")
+    with pytest.raises(SkillIterationConflictError):
+        it.delete_version_file(v1["id"], "scripts/a.py")
+    with pytest.raises(SkillIterationConflictError):
+        it.delete_version(v1["id"])
+    # 未被引用的 v2 仍可修改
+    it.add_version_file(v2.id, path="reference/more.py", content="Z=4")
+    # 跨迭代复制源版本被拒绝
+    other = it.create_iteration(name="另一迭代", skill_text=SKILL_TEXT, param_keys=["a"])
+    other_v1 = it.list_versions(other.id)[0]
+    with pytest.raises(SkillIterationValidationError):
+        it.add_version(iteration.id, skill_text=SKILL_TEXT_V2, copy_from_version_id=other_v1["id"])
+
+
+def test_comparison_ignores_unfinished_batch_and_aligns_cases(tmp_path):
+    store, pm, runs, it = build(tmp_path)
+    iteration = it.create_iteration(name="对比", skill_text=SKILL_TEXT, param_keys=["a"], judge_enabled=False)
+    set_id = it.list_sets(iteration.id)[0]["id"]
+    c1 = it.list_cases(set_id)[0]
+    v1 = it.list_versions(iteration.id)[0]
+    v2 = it.add_version(iteration.id, skill_text=SKILL_TEXT_V2)
+    # v1 跑 1 个用例
+    b1 = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    assert drive_batch(runs, store, 1)
+    assert wait_batch(it, b1.id)
+    for r in runs.list(batch_id=b1.id):
+        runs.set_score(r.id, 40, "v1", scored_by="manual")
+    # 新增用例后 v2 跑 2 个用例
+    it.add_case(set_id, name="c2", params={"a": "2"})
+    b2 = it.start_batch(iteration.id, version_id=v2.id, test_set_id=set_id)
+    assert drive_batch(runs, store, 3)
+    assert wait_batch(it, b2.id)
+    for r in runs.list(batch_id=b2.id):
+        runs.set_score(r.id, 80, "v2", scored_by="manual")
+    # 更新的 stopped 批次不应影响对比口径
+    stopped = SkillTestBatch(
+        iteration.id, v2.id, set_id, case_ids=[c1["id"]], status="stopped", total_cases=1,
+    )
+    store.upsert_skill_test_batch(stopped.to_dict())
+    comp = it.comparison(iteration.id, test_set_id=set_id,
+                         base_version_id=v1["id"], target_version_id=v2.id)
+    assert comp["coverage_mismatch"] is True
+    assert comp["aligned_case_count"] == 1
+    by_v = {m["version_id"]: m for m in comp["versions"]}
+    assert by_v[v1["id"]]["avg_score"] == 40 and by_v[v1["id"]]["run_count"] == 1
+    assert by_v[v2.id]["batch_id"] == b2.id
+    assert by_v[v2.id]["avg_score"] == 80 and by_v[v2.id]["run_count"] == 1
+    assert by_v[v2.id]["deltas"]["score"] == 40
+    # 单版本无 succeeded 批次时指标为空 (不取 running/stopped)
+    v3 = it.add_version(iteration.id, skill_text=SKILL_TEXT)
+    running = SkillTestBatch(
+        iteration.id, v3.id, set_id, case_ids=[c1["id"]], status="running", total_cases=1,
+    )
+    store.upsert_skill_test_batch(running.to_dict())
+    comp3 = it.comparison(iteration.id, test_set_id=set_id, base_version_id=v1["id"])
+    by_v3 = {m["version_id"]: m for m in comp3["versions"]}
+    assert by_v3[v3.id]["batch_id"] is None and by_v3[v3.id]["run_count"] == 0
+
+
+def test_batch_guards_and_failed_terminal_status(tmp_path):
+    store, pm, runs, it = build(tmp_path)
+    iteration = it.create_iteration(name="竞态", skill_text=SKILL_TEXT, param_keys=["a"], judge_enabled=False)
+    set_id = it.list_sets(iteration.id)[0]["id"]
+    v1 = it.list_versions(iteration.id)[0]
+    b1 = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    # 同版本×测试集运行中不可重复发起, 运行中的迭代不可删除
+    with pytest.raises(SkillIterationConflictError):
+        it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    with pytest.raises(SkillIterationConflictError):
+        it.delete_iteration(iteration.id)
+    # 让唯一用例运行失败 → 批次终态为 failed
+    deadline = time.time() + 5
+    target = None
+    while time.time() < deadline and target is None:
+        for r in store.list_skill_tests():
+            if r.get("batch_id") == b1.id and r.get("instance_id") and r["status"] == "running":
+                target = r["id"]
+                break
+        time.sleep(0.03)
+    assert target is not None
+    runs._finalize(target, "failed", None)
+    assert wait_batch(it, b1.id)
+    got = it._get_batch(b1.id)
+    assert got.status == "failed" and got.error == "全部用例未成功"
+    # 终态后允许重新发起
+    b2 = it.start_batch(iteration.id, version_id=v1["id"], test_set_id=set_id)
+    assert b2.id != b1.id
+    assert drive_batch(runs, store, 2)
+    assert wait_batch(it, b2.id)
+
+
+def test_add_version_concurrent(tmp_path):
+    store, pm, runs, it = build(tmp_path)
+    iteration = it.create_iteration(name="并发", skill_text=SKILL_TEXT, param_keys=["a"])
+    results: list[int] = []
+    errors: list[Exception] = []
+
+    def worker():
+        try:
+            results.append(it.add_version(iteration.id, skill_text=SKILL_TEXT_V2).version)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    assert sorted(results) == [2, 3, 4, 5]
+
+
 def test_empty_set_and_cascade_delete(tmp_path):
     store, pm, runs, it = build(tmp_path)
     iteration = it.create_iteration(name="迭代", skill_text=SKILL_TEXT, param_keys=["a"])
@@ -496,6 +654,32 @@ def test_judge_success_and_fence(tmp_path, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: FakeResp(payload))
     res = skill_judge.judge_run(run=run, iteration=iteration, provider_settings=FakeProviders(), default_model="judge-model")
     assert res["score"] == 90 and res["reason"] == "好" and res["judge_error"] is None
+
+
+def test_judge_prompt_includes_skill_text_and_truncates(tmp_path, monkeypatch):
+    import json
+
+    runs, it, iteration, run = _judge_env(tmp_path)
+    captured = []
+
+    def fake_urlopen(req, timeout=None):
+        captured.append(req.data.decode("utf-8"))
+        return FakeResp({"content": [{"type": "text", "text": '{"score": 88, "reason": "ok"}'}]})
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    res = skill_judge.judge_run(run=run, iteration=iteration, provider_settings=FakeProviders(), default_model="judge-model")
+    assert res["score"] == 88
+    prompt = json.loads(captured[0])["messages"][0]["content"]
+    assert "待遵循的 Skill 指引" in prompt and "按指引执行" in prompt
+
+    long_run = SkillTestRun(
+        "r-long", "demo-skill", "---\nname: x\ndescription: d\n---\n" + "A" * 20000,
+        iteration_id=iteration.id, rendered_prompt="任务", final_output="输出", status="succeeded",
+    )
+    res2 = skill_judge.judge_run(run=long_run, iteration=iteration, provider_settings=FakeProviders(), default_model="judge-model")
+    assert res2["score"] == 88
+    prompt2 = json.loads(captured[1])["messages"][0]["content"]
+    assert "…(已截断)" in prompt2 and "A" * 12001 not in prompt2
 
 
 def test_judge_http_error_isolated(tmp_path, monkeypatch):

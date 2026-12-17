@@ -59,6 +59,32 @@ def _parse_params(value: Any) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()}
 
 
+def _parse_case_snapshots(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    if not isinstance(value, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        case_id = str(item.get("case_id") or "")
+        if not case_id:
+            continue
+        out.append(
+            {
+                "case_id": case_id,
+                "name": str(item.get("name") or ""),
+                "params": _parse_params(item.get("params")),
+                "expected": str(item.get("expected") or ""),
+            }
+        )
+    return out
+
+
 class SkillIteration:
     """一个 skill 迭代任务: 固定入参 schema + 模板 + 评判设置."""
 
@@ -291,6 +317,7 @@ class SkillTestBatch:
         *,
         id: str | None = None,
         case_ids: list[str] | None = None,
+        case_snapshots: list[dict[str, Any]] | None = None,
         status: str = "preparing",
         total_cases: int = 0,
         finished_cases: int = 0,
@@ -309,7 +336,10 @@ class SkillTestBatch:
         self.iteration_id = iteration_id
         self.version_id = version_id
         self.test_set_id = test_set_id
-        self.case_ids = _parse_str_list(case_ids)
+        self.case_snapshots = _parse_case_snapshots(case_snapshots)
+        self.case_ids = _parse_str_list(case_ids) or [
+            s["case_id"] for s in self.case_snapshots
+        ]
         self.status = status
         self.total_cases = int(total_cases or 0)
         self.finished_cases = int(finished_cases or 0)
@@ -334,6 +364,9 @@ class SkillTestBatch:
             "version_id": self.version_id,
             "test_set_id": self.test_set_id,
             "case_ids": list(self.case_ids),
+            "case_snapshots": [
+                {**snap, "params": dict(snap["params"])} for snap in self.case_snapshots
+            ],
             "status": self.status,
             "total_cases": self.total_cases,
             "finished_cases": self.finished_cases,
@@ -355,6 +388,7 @@ class SkillTestBatch:
             version_id=data["version_id"],
             test_set_id=data["test_set_id"],
             case_ids=data.get("case_ids"),
+            case_snapshots=data.get("case_snapshots"),
             status=data.get("status") or "preparing",
             total_cases=data.get("total_cases") or 0,
             finished_cases=data.get("finished_cases") or 0,

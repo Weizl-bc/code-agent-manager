@@ -119,6 +119,15 @@ export default function IterationDetail({ iterationId }: { iterationId: string }
     }
   }, [detail, settingsInit, settingsForm])
 
+  // 测试集被删除后(当前页或其他页面)清理失效的选中/筛选状态
+  useEffect(() => {
+    if (!detail) return
+    const setIds = new Set(detail.test_sets.map((s) => s.id))
+    if (selectedSet && !setIds.has(selectedSet)) setSelectedSet(null)
+    if (runSet && !setIds.has(runSet)) setRunSet(undefined)
+    if (compSet && !setIds.has(compSet)) setCompSet(undefined)
+  }, [detail, selectedSet, runSet, compSet])
+
   if (loading && !detail) {
     return <div className="app-page app-page--fill" style={{ display: 'grid', placeItems: 'center' }}><Spin tip="加载迭代…" /></div>
   }
@@ -211,11 +220,11 @@ export default function IterationDetail({ iterationId }: { iterationId: string }
         ) : (
           it.param_keys.map((k) => <Tag key={k}>{k}</Tag>)
         )}
-        <Tooltip title={runsState.total > 0 ? '已有运行记录，入参键不可再改' : '仅可追加，已有用例自动补空值'}>
+        <Tooltip title={detail.has_runs ? '已有运行记录，入参键不可再改' : '仅可追加，已有用例自动补空值'}>
           <Button
             size="small"
             icon={<PlusOutlined />}
-            disabled={runsState.total > 0}
+            disabled={detail.has_runs}
             onClick={() => { setNewKeys([]); setAddKeysOpen(true) }}
           >
             新增入参键
@@ -234,7 +243,12 @@ export default function IterationDetail({ iterationId }: { iterationId: string }
               <Space size={4}>
                 <Button size="small" type="link" onClick={() => setSelectedSet(s.id)}>管理用例</Button>
                 <Button size="small" type="link" danger
-                  onClick={() => confirmDelete(`删除测试集「${s.name}」？`, '已有运行记录的测试集不可删除。', () => skillIterationApi.deleteSet(iterationId, s.id))}>
+                  onClick={() => confirmDelete(`删除测试集「${s.name}」？`, '已有运行记录的测试集不可删除。', async () => {
+                    await skillIterationApi.deleteSet(iterationId, s.id)
+                    if (selectedSet === s.id) setSelectedSet(null)
+                    if (runSet === s.id) setRunSet(undefined)
+                    if (compSet === s.id) setCompSet(undefined)
+                  })}>
                   删除
                 </Button>
               </Space>
@@ -396,6 +410,18 @@ export default function IterationDetail({ iterationId }: { iterationId: string }
         <Alert type="error" showIcon message={comp.error} />
       ) : (
         <>
+          {comp.data?.coverage_mismatch && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={
+                comp.data.aligned_case_count > 0
+                  ? `版本间用例覆盖不一致，指标已按公共 ${comp.data.aligned_case_count} 个用例对齐`
+                  : '版本间用例覆盖不一致且无公共用例，指标不可直接比较'
+              }
+            />
+          )}
           <IterationComparisonCharts versions={comp.data?.versions ?? []} />
           <Table<VersionMetrics>
             rowKey="version_id" size="small" dataSource={comp.data?.versions ?? []} pagination={false}

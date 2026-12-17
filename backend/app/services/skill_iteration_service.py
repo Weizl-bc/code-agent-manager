@@ -336,10 +336,11 @@ class SkillIterationService:
 
     def delete_iteration(self, iteration_id: str) -> None:
         self.get_iteration(iteration_id)
-        for b in self._store.list_skill_test_batches(iteration_id):
-            ev = self._batch_stop.get(b["id"])
-            if ev:
-                ev.set()
+        if any(
+            b.get("status") in ("preparing", "running")
+            for b in self._store.list_skill_test_batches(iteration_id)
+        ):
+            raise SkillIterationConflictError("有批次正在运行, 请先停止或等待结束后再删除")
         runs = [r for r in self._store.list_skill_tests() if r.get("iteration_id") == iteration_id]
         for r in runs:
             try:
@@ -365,11 +366,16 @@ class SkillIterationService:
             cases = self._store.list_skill_test_cases(s["id"])
             sets.append({**s, "case_count": len(cases)})
         batches = self._store.list_skill_test_batches(iteration_id)
+        has_runs = any(
+            r.get("iteration_id") == iteration_id
+            for r in self._store.list_skill_tests()
+        )
         return {
             "iteration": it.to_dict(),
             "versions": versions,
             "test_sets": sets,
             "batches": list(reversed(batches))[:50],
+            "has_runs": has_runs,
         }
 
     # ------------------------------------------------------------- versions
@@ -389,14 +395,19 @@ class SkillIterationService:
         text, normalized = _pin_skill_name(text, it.slug)
         meta, _body = _parse_frontmatter(text)
         name = (meta.get("name") or "").strip() or it.slug
-        existing = self._store.list_skill_versions(iteration_id)
-        next_version = (existing[-1]["version"] if existing else 0) + 1
-        version = SkillVersion(
-            iteration_id, next_version, text,
-            skill_name=name, skill_slug=it.slug, change_note=change_note,
-        )
-        version.name_normalized = normalized
-        self._store.upsert_skill_version(version.to_dict())
+        if copy_from_version_id:
+            src_version = self.get_version(copy_from_version_id)
+            if src_version.iteration_id != iteration_id:
+                raise SkillIterationValidationError("复制的源版本不属于该迭代")
+        with self._lock:
+            existing = self._store.list_skill_versions(iteration_id)
+            next_version = (existing[-1]["version"] if existing else 0) + 1
+            version = SkillVersion(
+                iteration_id, next_version, text,
+                skill_name=name, skill_slug=it.slug, change_note=change_note,
+            )
+            version.name_normalized = normalized
+            self._store.upsert_skill_version(version.to_dict())
         if files is None:
             src = copy_from_version_id or (existing[-1]["id"] if existing else None)
             files = self._read_version_files(src) if src else []
@@ -414,13 +425,20 @@ class SkillIterationService:
         versions = self._store.list_skill_versions(v.iteration_id)
         if len(versions) <= 1:
             raise SkillIterationConflictError("不能删除最后一个版本")
-        referenced = [
-            r for r in self._store.list_skill_tests() if r.get("version_id") == version_id
-        ]
-        if referenced:
-            raise SkillIterationConflictError("该版本已有运行记录, 不能删除")
+        if self._is_version_frozen(version_id):
+            raise SkillIterationConflictError("该版本已有运行或批次记录, 不能删除")
         self._clear_version_files(version_id)
         self._store.delete_skill_version(version_id)
+
+    def _is_version_frozen(self, version_id: str) -> bool:
+        """版本被任意运行或批次引用后即冻结, 技能包不可再修改 (保证可复现)."""
+        if any(r.get("version_id") == version_id for r in self._store.list_skill_tests()):
+            return True
+        v = self.get_version(version_id)
+        return any(
+            b.get("version_id") == version_id
+            for b in self._store.list_skill_test_batches(v.iteration_id)
+        )
 
     # ------------------------------------------------------ skill package files
 
@@ -498,11 +516,15 @@ class SkillIterationService:
         self, version_id: str, *, path: str, content: str, encoding: str = "text"
     ) -> dict[str, Any]:
         self.get_version(version_id)
+        if self._is_version_frozen(version_id):
+            raise SkillIterationConflictError("该版本已被运行或批次引用, 技能包不可再修改")
         self._write_version_files(version_id, [{"path": path, "content": content, "encoding": encoding}])
         return {"path": self._safe_rel(path), "encoding": encoding}
 
     def delete_version_file(self, version_id: str, path: str) -> None:
         self.get_version(version_id)
+        if self._is_version_frozen(version_id):
+            raise SkillIterationConflictError("该版本已被运行或批次引用, 技能包不可再修改")
         rel = self._safe_rel(path)
         for row in self._store.list_skill_version_files(version_id):
             if row["path"] == rel:
@@ -703,11 +725,15 @@ class SkillIterationService:
         cases = self._store.list_skill_test_cases(test_set_id)
         if not cases:
             raise SkillIterationValidationError("测试集为空, 请先添加用例")
+        snapshots = [
+            snap for snap in (self._case_snapshot(c) for c in cases) if snap
+        ]
         batch = SkillTestBatch(
             iteration_id, version_id, test_set_id,
-            case_ids=[c["id"] for c in cases],
+            case_ids=[s["case_id"] for s in snapshots],
+            case_snapshots=snapshots,
             status="preparing",
-            total_cases=len(cases),
+            total_cases=len(snapshots),
             provider_id=provider_id or it.default_provider_id,
             model=model or it.default_model or self._default_model(),
             context_window=(
@@ -717,11 +743,30 @@ class SkillIterationService:
             ),
             timeout_seconds=_clamp_timeout(timeout_seconds or it.timeout_seconds),
         )
-        self._store.upsert_skill_test_batch(batch.to_dict())
         with self._lock:
+            active = [
+                b for b in self._store.list_skill_test_batches(iteration_id)
+                if b.get("version_id") == version_id
+                and b.get("test_set_id") == test_set_id
+                and b.get("status") in ("preparing", "running")
+            ]
+            if active:
+                raise SkillIterationConflictError("该版本与测试集已有批次在运行, 请等待结束或先停止")
+            self._store.upsert_skill_test_batch(batch.to_dict())
             self._batch_stop[batch.id] = threading.Event()
         start_daemon(name=f"skill-batch-{batch.id[:8]}", target=self._run_batch, args=(batch.id,))
         return batch
+
+    @staticmethod
+    def _case_snapshot(case_data: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not case_data:
+            return None
+        return {
+            "case_id": case_data["id"],
+            "name": case_data.get("name") or "",
+            "params": dict(case_data.get("params") or {}),
+            "expected": case_data.get("expected") or "",
+        }
 
     def _run_batch(self, batch_id: str) -> None:
         stop = self._batch_stop.get(batch_id) or threading.Event()
@@ -732,18 +777,25 @@ class SkillIterationService:
             batch.status = "running"
             batch.started_at = _now()
             self._store.upsert_skill_test_batch(batch.to_dict())
-            for case_id in batch.case_ids:
+            snapshots = batch.case_snapshots or [
+                snap
+                for snap in (
+                    self._case_snapshot(self._store.get_skill_test_case(case_id))
+                    for case_id in batch.case_ids
+                )
+                if snap
+            ]
+            for snap in snapshots:
                 if stop.is_set() or self._closed:
                     break
-                case_data = self._store.get_skill_test_case(case_id)
-                if case_data is None:
-                    continue
-                case = SkillTestCase.from_dict(case_data)
+                if self._store.get_skill_test_batch(batch_id) is None:
+                    return
+                case_id = snap["case_id"]
                 run = self._runs.create(
-                    name=f"{it.name} v{v.version} · {case.name or case.id[:8]}",
+                    name=f"{it.name} v{v.version} · {snap.get('name') or case_id[:8]}",
                     skill_source="inline",
                     skill_text=v.skill_text,
-                    params=case.params,
+                    params=snap["params"],
                     template=it.template,
                     provider_id=batch.provider_id,
                     model=batch.model,
@@ -752,22 +804,47 @@ class SkillIterationService:
                     iteration_id=it.id,
                     version_id=v.id,
                     test_set_id=batch.test_set_id,
-                    case_id=case.id,
+                    case_id=case_id,
                     batch_id=batch.id,
                 )
                 with self._lock:
                     self._batch_current[batch_id] = run.id
+                    stopped_early = stop.is_set()
+                if stopped_early:
+                    try:
+                        self._runs.stop(run.id)
+                    except Exception:
+                        logger.exception("stop run after batch stop failed: %s", run.id)
                 self._wait_terminal(run.id, batch.timeout_seconds, stop)
                 with self._lock:
                     self._batch_current.pop(batch_id, None)
+            if self._store.get_skill_test_batch(batch_id) is None:
+                return
             batch = self._get_batch(batch_id)
-            batch.status = "stopped" if stop.is_set() else "succeeded"
+            if stop.is_set():
+                batch.status = "stopped"
+            else:
+                runs = [
+                    r for r in self._store.list_skill_tests()
+                    if r.get("batch_id") == batch_id
+                ]
+                ok = sum(1 for r in runs if r.get("status") == "succeeded")
+                failed = len(runs) - ok
+                if batch.total_cases > 0 and ok == 0:
+                    batch.status = "failed"
+                    batch.error = "全部用例未成功"
+                else:
+                    batch.status = "succeeded"
+                    if failed > 0:
+                        batch.error = f"{failed}/{batch.total_cases} 个用例未成功"
             batch.finished_at = _now()
             self._store.upsert_skill_test_batch(batch.to_dict())
             self._notify_batch(batch)
         except Exception as exc:
             logger.exception("batch run failed: %s", batch_id)
             try:
+                if self._store.get_skill_test_batch(batch_id) is None:
+                    return
                 batch = self._get_batch(batch_id)
                 batch.status = "failed"
                 batch.error = str(exc)
@@ -923,11 +1000,7 @@ class SkillIterationService:
             if not run.iteration_id:
                 return
             it = self.get_iteration(run.iteration_id)
-            expected = ""
-            if run.case_id:
-                case_data = self._store.get_skill_test_case(run.case_id)
-                if case_data:
-                    expected = case_data.get("expected") or ""
+            expected = self._expected_for_run(run)
             verdict = judge_run(
                 run=run, iteration=it, provider_settings=self._providers,
                 expected=expected, default_model=self._default_model(),
@@ -942,6 +1015,23 @@ class SkillIterationService:
         except Exception:
             logger.exception("judge run failed: %s", run_id)
 
+    def _expected_for_run(self, run: SkillTestRun) -> str:
+        """优先取批次快照里的期望输出 (运行/评判口径一致), 存量批次回退用例表."""
+        if run.batch_id and run.case_id:
+            try:
+                batch = self._get_batch(run.batch_id)
+            except SkillIterationNotFoundError:
+                batch = None
+            if batch is not None:
+                for snap in batch.case_snapshots:
+                    if snap.get("case_id") == run.case_id:
+                        return snap.get("expected") or ""
+        if run.case_id:
+            case_data = self._store.get_skill_test_case(run.case_id)
+            if case_data:
+                return case_data.get("expected") or ""
+        return ""
+
     def request_judge(self, run_id: str) -> None:
         run = self._runs.get(run_id)
         if not run.iteration_id:
@@ -950,19 +1040,23 @@ class SkillIterationService:
 
     # ----------------------------------------------------------- comparison
 
-    def _version_metrics(self, version_id: str, test_set_id: str) -> dict[str, Any] | None:
+    def _effective_batch(
+        self, iteration_id: str, version_id: str, test_set_id: str
+    ) -> dict[str, Any] | None:
+        """取该版本×测试集最近一个已成功完成的批次; 运行中/停止/失败批次不参与对比."""
         batches = [
-            b for b in self._store.list_skill_test_batches(self._version_iteration(version_id))
-            if b["version_id"] == version_id and b["test_set_id"] == test_set_id
+            b for b in self._store.list_skill_test_batches(iteration_id)
+            if b.get("version_id") == version_id
+            and b.get("test_set_id") == test_set_id
+            and b.get("status") == "succeeded"
         ]
-        if not batches:
-            return None
-        latest = batches[-1]
-        runs = [
+        return batches[-1] if batches else None
+
+    def _batch_runs(self, batch_id: str) -> list[dict[str, Any]]:
+        return [
             r for r in self._store.list_skill_tests()
-            if r.get("batch_id") == latest["id"]
+            if r.get("batch_id") == batch_id
         ]
-        return self._aggregate(version_id, latest["id"], runs)
 
     def _version_iteration(self, version_id: str) -> str:
         v = self.get_version(version_id)
@@ -999,30 +1093,63 @@ class SkillIterationService:
     ) -> dict[str, Any]:
         self.get_iteration(iteration_id)
         versions = self._store.list_skill_versions(iteration_id)
+        effective: dict[str, dict[str, Any] | None] = {}
+        runs_by_version: dict[str, list[dict[str, Any]]] = {}
+        case_sets: dict[str, set[str]] = {}
+        for v in versions:
+            batch = self._effective_batch(iteration_id, v["id"], test_set_id)
+            effective[v["id"]] = batch
+            if batch is None:
+                runs_by_version[v["id"]] = []
+                case_sets[v["id"]] = set()
+                continue
+            runs = self._batch_runs(batch["id"])
+            runs_by_version[v["id"]] = runs
+            case_sets[v["id"]] = {
+                r.get("case_id") for r in runs if r.get("case_id")
+            }
+        active = [v["id"] for v in versions if effective[v["id"]] is not None]
+        common_cases: set[str] = (
+            set.intersection(*(case_sets[vid] for vid in active)) if active else set()
+        )
+        coverage_mismatch = len({frozenset(case_sets[vid]) for vid in active}) > 1
         metrics: list[dict[str, Any]] = []
         by_version: dict[str, dict[str, Any]] = {}
         for v in versions:
-            m = self._version_metrics(v["id"], test_set_id)
-            if m is None:
+            batch = effective[v["id"]]
+            if batch is None:
                 m = {
                     "version_id": v["id"], "batch_id": None, "run_count": 0,
                     "succeeded_count": 0, "success_rate": None, "avg_score": None,
                     "scored_count": 0, "avg_duration_ms": None, "total_tokens": 0,
                     "avg_cost_usd": None,
                 }
+            else:
+                runs = runs_by_version[v["id"]]
+                if common_cases:
+                    runs = [r for r in runs if r.get("case_id") in common_cases]
+                m = self._aggregate(v["id"], batch["id"], runs)
             m["version"] = v["version"]
             by_version[v["id"]] = m
             metrics.append(m)
         base = base_version_id or (versions[0]["id"] if versions else None)
         base_m = by_version.get(base) if base else None
+        # 公共用例为空且覆盖不一致时指标不可比, 不给出差值
+        comparable = bool(common_cases) or not coverage_mismatch
         for m in metrics:
             m["is_base"] = m["version_id"] == base
-            m["deltas"] = self._deltas(base_m, m) if base_m and m["batch_id"] else None
+            m["deltas"] = (
+                self._deltas(base_m, m)
+                if base_m and m["batch_id"] and comparable
+                else None
+            )
         cases = self._case_comparison(base, target_version_id, test_set_id)
         return {
             "test_set_id": test_set_id,
             "base_version_id": base,
             "target_version_id": target_version_id,
+            "aligned_case_count": len(common_cases),
+            "coverage_mismatch": coverage_mismatch,
             "versions": metrics,
             "cases": cases,
             "runs": self._test_set_runs(iteration_id, test_set_id, versions),
@@ -1037,6 +1164,10 @@ class SkillIterationService:
             c["id"]: (c.get("name") or c["id"][:8])
             for c in self._store.list_skill_test_cases(test_set_id)
         }
+        batch_status = {
+            b["id"]: b.get("status")
+            for b in self._store.list_skill_test_batches(iteration_id)
+        }
         items: list[dict[str, Any]] = []
         for r in self._store.list_skill_tests():
             if r.get("iteration_id") != iteration_id or r.get("test_set_id") != test_set_id:
@@ -1045,6 +1176,8 @@ class SkillIterationService:
             items.append({
                 "run_id": r["id"],
                 "name": r.get("name") or "",
+                "batch_id": r.get("batch_id") or "",
+                "batch_status": batch_status.get(r.get("batch_id") or ""),
                 "version_id": r.get("version_id") or "",
                 "version": version_numbers.get(r.get("version_id") or ""),
                 "case_id": case_id,
@@ -1079,29 +1212,27 @@ class SkillIterationService:
             "success_rate": diff("success_rate"),
         }
 
+    def _effective_runs_by_case(
+        self, version_id: str, test_set_id: str
+    ) -> dict[str, dict[str, Any]]:
+        batch = self._effective_batch(
+            self._version_iteration(version_id), version_id, test_set_id
+        )
+        if batch is None:
+            return {}
+        return {
+            r.get("case_id"): r
+            for r in self._batch_runs(batch["id"])
+            if r.get("case_id")
+        }
+
     def _case_comparison(
         self, base_version_id: str | None, target_version_id: str | None, test_set_id: str
     ) -> list[dict[str, Any]]:
         if not base_version_id or not target_version_id:
             return []
-
-        def latest_runs(version_id: str) -> dict[str, dict[str, Any]]:
-            it_id = self._version_iteration(version_id)
-            batches = [
-                b for b in self._store.list_skill_test_batches(it_id)
-                if b["version_id"] == version_id and b["test_set_id"] == test_set_id
-            ]
-            if not batches:
-                return {}
-            bid = batches[-1]["id"]
-            return {
-                r.get("case_id"): r
-                for r in self._store.list_skill_tests()
-                if r.get("batch_id") == bid and r.get("case_id")
-            }
-
-        base_runs = latest_runs(base_version_id)
-        target_runs = latest_runs(target_version_id)
+        base_runs = self._effective_runs_by_case(base_version_id, test_set_id)
+        target_runs = self._effective_runs_by_case(target_version_id, test_set_id)
         cases = self._store.list_skill_test_cases(test_set_id)
         rows = []
         for c in cases:

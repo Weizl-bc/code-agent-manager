@@ -1167,12 +1167,15 @@ class SkillIterationDetailResponse(BaseModel):
     versions: list[SkillVersionResponse] = []
     test_sets: list[SkillTestSetResponse] = []
     batches: list[SkillTestBatchResponse] = []
+    has_runs: bool = False
 
 
 class SkillIterationComparisonResponse(BaseModel):
     test_set_id: str
     base_version_id: str | None = None
     target_version_id: str | None = None
+    aligned_case_count: int = 0
+    coverage_mismatch: bool = False
     versions: list[dict[str, Any]] = []
     cases: list[dict[str, Any]] = []
     runs: list[dict[str, Any]] = []

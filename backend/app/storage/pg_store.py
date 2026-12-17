@@ -411,10 +411,11 @@ class PgStore(CompactionStoreMixin, Store):
         "skill_test_batches": {
             "columns": (
                 "id", "iteration_id", "version_id", "test_set_id", "case_ids",
+                "case_snapshots",
                 "status", "total_cases", "finished_cases", "provider_id", "model",
                 "context_window", "timeout_seconds", "error", "created_at", "started_at", "finished_at",
             ),
-            "json": {"case_ids": []},
+            "json": {"case_ids": [], "case_snapshots": []},
             "bool": (),
             "parent": "iteration_id",
             "order": "created_at",
