@@ -340,8 +340,8 @@ export default function CreateSkillTestModal({ open, onClose, onCreate }: Props)
         </Typography.Text>
         <pre
           style={{
-            background: 'rgba(0,0,0,0.03)',
-            border: '1px solid #e8e8e8',
+            background: 'var(--t-panel2)',
+            border: '1px solid var(--t-border)',
             borderRadius: 6,
             padding: 10,
             fontSize: 12,

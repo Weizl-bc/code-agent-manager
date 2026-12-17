@@ -57,8 +57,8 @@ function CompactionItem({ record, ordinal }: { record: CompactionRecord; ordinal
     <Card
       size="small"
       style={{
-        borderColor: running ? '#91caff' : undefined,
-        background: running ? 'rgba(230,244,255,0.45)' : undefined,
+        borderColor: running ? 'var(--t-cyan)' : undefined,
+        background: running ? 'var(--t-inline-bg)' : undefined,
       }}
     >
       <Space direction="vertical" size={6} style={{ width: '100%' }}>
@@ -150,7 +150,7 @@ function CompactionItem({ record, ordinal }: { record: CompactionRecord; ordinal
                     maxHeight: 360,
                     overflow: 'auto',
                     padding: '8px 10px',
-                    background: '#fafafa',
+                    background: 'var(--t-panel2)',
                     borderRadius: 6,
                   }}
                 >
@@ -160,7 +160,7 @@ function CompactionItem({ record, ordinal }: { record: CompactionRecord; ordinal
             )}
             {Object.keys(raw).length > 0 && (
               <details>
-                <summary style={{ cursor: 'pointer', fontSize: 12, color: '#666' }}>
+                <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--t-muted)' }}>
                   原始事件载荷 (boundary / status / summary)
                 </summary>
                 <pre
@@ -168,7 +168,7 @@ function CompactionItem({ record, ordinal }: { record: CompactionRecord; ordinal
                     maxHeight: 280,
                     overflow: 'auto',
                     fontSize: 11,
-                    background: '#f6f8fa',
+                    background: 'var(--t-panel2)',
                     padding: 8,
                     borderRadius: 6,
                   }}

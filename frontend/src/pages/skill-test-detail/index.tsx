@@ -558,7 +558,7 @@ export default function SkillTestDetail({ runId }: Props) {
       >
         {terminal && ev.subagent_stats && (
           <details style={{ marginBottom: 12 }}>
-            <summary style={{ cursor: 'pointer', fontSize: 12, color: '#94a3b8' }}>
+            <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--t-dim)' }}>
               本轮子 agent 聚合用量
             </summary>
             <pre style={preStyle}>{JSON.stringify(ev.subagent_stats, null, 2)}</pre>
@@ -575,22 +575,22 @@ export default function SkillTestDetail({ runId }: Props) {
 }
 
 const preStyle: React.CSSProperties = {
-  background: '#0e1223',
-  border: '1px solid #1e293b',
+  background: 'var(--t-panel2)',
+  border: '1px solid var(--t-border)',
   borderRadius: 6,
   padding: 10,
   fontSize: 12,
   maxHeight: 240,
   overflow: 'auto',
   whiteSpace: 'pre-wrap',
-  color: '#94a3b8',
+  color: 'var(--t-muted)',
 }
 
 const mdBoxStyle: React.CSSProperties = {
   maxHeight: '58vh',
   overflow: 'auto',
-  border: '1px solid #1e293b',
+  border: '1px solid var(--t-border)',
   borderRadius: 8,
   padding: 16,
-  background: '#0e1223',
+  background: 'var(--t-panel)',
 }

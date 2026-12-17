@@ -17,6 +17,7 @@ import type { TableProps } from 'antd'
 import {
   ApiOutlined,
   BellOutlined,
+  BgColorsOutlined,
   BulbOutlined,
   InfoCircleOutlined,
   ReloadOutlined,
@@ -31,6 +32,7 @@ import dayjs from 'dayjs'
 
 import { settingsApi } from '@/api/settings'
 import { useModelSettings } from '@/hooks/useModelSettings'
+import { useUiPrefs } from '@/store/uiPrefs'
 import type { ModelPrice } from '@/types'
 import PageHeader from '@/components/page-header'
 import ProviderSettings from '@/components/provider-settings'
@@ -48,7 +50,7 @@ interface FormValues {
   default_model?: string
 }
 
-type SectionKey = 'models' | 'providers' | 'notify'
+type SectionKey = 'models' | 'providers' | 'notify' | 'appearance'
 
 const SECTIONS: Array<{
   key: SectionKey
@@ -73,6 +75,12 @@ const SECTIONS: Array<{
     title: '钉钉通知',
     description: '批次完成 / 失败提醒',
     icon: <BellOutlined />,
+  },
+  {
+    key: 'appearance',
+    title: '外观设置',
+    description: '深浅主题 / 命令模式',
+    icon: <BgColorsOutlined />,
   },
 ]
 
@@ -135,8 +143,10 @@ export default function Settings() {
             <ModelSettings />
           ) : section === 'providers' ? (
             <ProviderSettings />
-          ) : (
+          ) : section === 'notify' ? (
             <NotifySettingsPanel />
+          ) : (
+            <AppearanceSettings />
           )}
         </main>
       </div>
@@ -587,6 +597,62 @@ function NotifySettingsPanel() {
           </Form>
         </Spin>
       )}
+    </section>
+  )
+}
+
+function AppearanceSettings() {
+  const theme = useUiPrefs((s) => s.theme)
+  const commandMode = useUiPrefs((s) => s.commandMode)
+  const setTheme = useUiPrefs((s) => s.setTheme)
+  const setCommandMode = useUiPrefs((s) => s.setCommandMode)
+
+  return (
+    <section className="settings-section">
+      <div className="settings-section-head">
+        <div>
+          <Title level={4} className="settings-section-title">
+            外观与交互
+          </Title>
+          <Text type="secondary">切换即时生效，偏好只保存在当前浏览器</Text>
+        </div>
+      </div>
+
+      <Form layout="vertical">
+        <div className="settings-form-grid">
+          <div>
+            <Form.Item
+              label="黑暗模式"
+              extra="开启为终端风深色主题，关闭切换为浅色主题"
+            >
+              <Switch
+                checked={theme === 'dark'}
+                checkedChildren="深色"
+                unCheckedChildren="浅色"
+                onChange={(checked) => setTheme(checked ? 'dark' : 'light')}
+              />
+            </Form.Item>
+            <Form.Item
+              label="命令模式"
+              extra="开启后展示终端风装饰：等宽字体、$ 命令行提示、底部状态栏与点阵背景"
+            >
+              <Switch
+                checked={commandMode}
+                checkedChildren="开"
+                unCheckedChildren="关"
+                onChange={setCommandMode}
+              />
+            </Form.Item>
+          </div>
+
+          <aside className="settings-aside">
+            <div className="settings-aside-note">
+              <BulbOutlined />
+              <span>偏好写入浏览器 localStorage，刷新与重启后保留；不影响其他浏览器或用户。</span>
+            </div>
+          </aside>
+        </div>
+      </Form>
     </section>
   )
 }

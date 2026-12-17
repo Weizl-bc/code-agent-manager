@@ -134,7 +134,7 @@ export default function SkillTestList() {
       </div>
 
       {segment === 'iterations' && iterations.error && (
-        <div className="app-surface" style={{ padding: 12, color: '#cf1322' }}>
+        <div className="app-surface" style={{ padding: 12, color: 'var(--t-red)' }}>
           列表加载失败：{iterations.error}
         </div>
       )}

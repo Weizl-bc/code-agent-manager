@@ -223,9 +223,9 @@ export default function ApprovalQuestionCard({ approval, questions, onResolve }:
                       marginTop: 6,
                       padding: '6px 10px',
                       borderRadius: 6,
-                      border: '1px solid #e8e8e8',
-                      background: '#f6f8fa',
-                      fontFamily: 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
+                      border: '1px solid var(--t-border)',
+                      background: 'var(--t-panel2)',
+                      fontFamily: 'var(--t-mono)',
                       overflowX: 'auto',
                     }}
                   >

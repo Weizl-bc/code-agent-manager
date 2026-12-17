@@ -146,7 +146,7 @@ export default function VersionPreview({ iterationId, version, open, onClose }: 
       }
     >
       <div style={{ display: 'flex', gap: 12, height: fullscreen ? '100%' : '64vh' }}>
-        <div style={{ width: 240, minWidth: 240, overflow: 'auto', borderRight: '1px solid #1e293b', paddingRight: 8 }}>
+        <div style={{ width: 240, minWidth: 240, overflow: 'auto', borderRight: '1px solid var(--t-border)', paddingRight: 8 }}>
           <Space direction="vertical" style={{ width: '100%', marginBottom: 8 }} size={6}>
             <Button size="small" block icon={<DownloadOutlined />} onClick={downloadPackage}>
               下载整包

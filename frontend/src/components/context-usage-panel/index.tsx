@@ -377,8 +377,8 @@ export default function ContextUsagePanel({ instanceId, enabled = true }: Props)
               height: 24,
               borderRadius: 6,
               overflow: 'hidden',
-              border: '1px solid #f0f0f0',
-              background: '#fafafa',
+              border: '1px solid var(--t-border)',
+              background: 'var(--t-panel2)',
             }}
           >
             {data.categories.map((category, index) => (

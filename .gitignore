@@ -38,6 +38,10 @@ backend/.venv/
 # 临时调试数据
 *_tmp.*
 
+# Vite 本机构建临时输出
+frontend/.vite-batch.txt
+frontend/vite-safe-out-*.txt
+
 # 本机 IDE 技能安装 (Qoder skills)
 .qoder/
 skills-lock.json

@@ -92,10 +92,10 @@ function StageBody({ s }: { s: SkillTestTraceStage }) {
     const text = s.text ?? ''
     return (
       <details>
-        <summary style={{ cursor: 'pointer', fontSize: 12, color: '#94a3b8' }}>
+        <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--t-dim)' }}>
           压缩摘要{s.repeats ? '（重复帧）' : ''} · {text.length} 字
         </summary>
-        <div style={{ marginTop: 8, maxHeight: 360, overflow: 'auto', border: '1px solid #1e293b', borderRadius: 6, padding: '8px 12px' }}>
+        <div style={{ marginTop: 8, maxHeight: 360, overflow: 'auto', border: '1px solid var(--t-border)', borderRadius: 6, padding: '8px 12px' }}>
           <MarkdownContent content={text} />
         </div>
       </details>

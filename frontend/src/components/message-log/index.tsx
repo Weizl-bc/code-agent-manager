@@ -22,8 +22,8 @@ function CompactSummaryMessage({ msg }: { msg: ChatMessage }) {
   return (
     <div
       style={{
-        border: '1px dashed #91caff',
-        background: 'rgba(230,244,255,0.45)',
+        border: '1px dashed var(--t-cyan)',
+        background: 'var(--t-inline-bg)',
         borderRadius: 8,
         padding: '8px 10px',
       }}
@@ -115,7 +115,7 @@ function ImageBlock({ block }: { block: ContentBlock }) {
       <img
         src={`data:${mediaType};base64,${data}`}
         alt="用户上传图片"
-        style={{ maxWidth: '100%', maxHeight: 300, borderRadius: 6, border: '1px solid #d9d9d9' }}
+        style={{ maxWidth: '100%', maxHeight: 300, borderRadius: 6, border: '1px solid var(--t-border)' }}
       />
     </div>
   )
@@ -298,15 +298,15 @@ function buildToolPairs(messages: ChatMessage[]): {
 
 const WS = {
   section: {
-    border: '1px solid #e8e8e8', borderRadius: 8, margin: '4px 0', overflow: 'hidden',
+    border: '1px solid var(--t-border)', borderRadius: 8, margin: '4px 0', overflow: 'hidden',
   } as React.CSSProperties,
   header: {
-    cursor: 'pointer', padding: '8px 12px', background: 'rgba(0,0,0,0.02)',
+    cursor: 'pointer', padding: '8px 12px', background: 'var(--t-hover)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none',
   } as React.CSSProperties,
   body: { padding: '8px 12px' } as React.CSSProperties,
   pair: {
-    marginLeft: 0, borderLeft: '2px solid #e8e8e8', paddingLeft: 10, marginBottom: 6,
+    marginLeft: 0, borderLeft: '2px solid var(--t-border)', paddingLeft: 10, marginBottom: 6,
   } as React.CSSProperties,
   pairHeader: {
     cursor: 'pointer', padding: '3px 0', fontSize: 12, fontFamily: 'monospace', userSelect: 'none',

@@ -262,15 +262,15 @@ export default function CreateIterationModal({ open, onClose, onCreate }: Props)
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>渲染预览（取值在测试集中填写）</Typography.Text>
         <pre
           style={{
-            background: '#0e1223',
-            border: '1px solid #1e293b',
+            background: 'var(--t-panel2)',
+            border: '1px solid var(--t-border)',
             borderRadius: 6,
             padding: 10,
             fontSize: 12,
             maxHeight: 180,
             overflow: 'auto',
             whiteSpace: 'pre-wrap',
-            color: '#94a3b8',
+            color: 'var(--t-muted)',
           }}
         >
           {preview}

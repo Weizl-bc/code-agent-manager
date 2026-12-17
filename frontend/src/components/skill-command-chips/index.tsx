@@ -61,7 +61,7 @@ export default function SkillCommandChips({ mounted, library, active, onToggle }
               <Tag.CheckableTag
                 checked={active === slug}
                 onChange={() => onToggle(slug)}
-                style={active === slug ? undefined : { border: '1px dashed #d9d9d9' }}
+                style={active === slug ? undefined : { border: '1px dashed var(--t-border)' }}
               >
                 <Text style={{ fontSize: 12 }} strong={active === slug}>
                   {call}

@@ -3,6 +3,8 @@ import { App, Button, Space, Typography } from 'antd'
 import { Highlight, themes } from 'prism-react-renderer'
 import { useState } from 'react'
 
+import { useUiPrefs } from '@/store/uiPrefs'
+
 /** 单块代码最多渲染的行数, 超长只渲染前 N 行 (可复制全文, 避免海量 DOM 拖慢页面) */
 const MAX_RENDERED_LINES = 1500
 
@@ -21,6 +23,7 @@ interface CodeBlockProps {
 export default function CodeBlock({ code, language = null, label }: CodeBlockProps) {
   const { message } = App.useApp()
   const [copied, setCopied] = useState(false)
+  const themeMode = useUiPrefs((s) => s.theme)
 
   const trimmed = code.replace(/\n+$/, '')
   const lines = trimmed.split('\n')
@@ -46,7 +49,7 @@ export default function CodeBlock({ code, language = null, label }: CodeBlockPro
       style={{
         borderRadius: 6,
         overflow: 'hidden',
-        border: '1px solid #1e293b',
+        border: '1px solid var(--t-border)',
         fontSize: 12,
         marginBottom: 4,
       }}
@@ -57,25 +60,29 @@ export default function CodeBlock({ code, language = null, label }: CodeBlockPro
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '2px 8px',
-          background: '#0f172a',
-          borderBottom: '1px solid #1e293b',
+          background: 'var(--t-panel2)',
+          borderBottom: '1px solid var(--t-border)',
         }}
       >
         <Typography.Text
-          style={{ fontSize: 12, color: '#64748b', fontFamily: "'JetBrains Mono',monospace" }}
+          style={{ fontSize: 12, color: 'var(--t-dim)', fontFamily: 'var(--t-mono)' }}
         >
           {displayLabel}
         </Typography.Text>
         <Button
           type="text"
           size="small"
-          icon={copied ? <CheckOutlined style={{ color: '#22c55e' }} /> : <CopyOutlined />}
+          icon={copied ? <CheckOutlined style={{ color: 'var(--t-green)' }} /> : <CopyOutlined />}
           onClick={handleCopy}
         >
           {copied ? '已复制' : '复制'}
         </Button>
       </Space>
-      <Highlight code={visibleLines.join('\n')} language={lang} theme={themes.vsDark}>
+      <Highlight
+        code={visibleLines.join('\n')}
+        language={lang}
+        theme={themeMode === 'dark' ? themes.vsDark : themes.github}
+      >
         {({ tokens, getLineProps, getTokenProps }) => (
           <pre
             style={{

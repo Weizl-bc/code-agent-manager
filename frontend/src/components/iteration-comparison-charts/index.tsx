@@ -8,16 +8,19 @@ import {
 import type { VersionMetrics } from '@/types'
 import { formatCost, formatDuration, formatTokens } from '@/utils/format'
 
-const AXIS_TICK = { fill: '#94a3b8', fontSize: 11 }
-const AXIS_LINE = { stroke: 'rgba(148, 163, 184, 0.25)' }
-const GRID = 'rgba(148, 163, 184, 0.12)'
+const AXIS_TICK = { fill: 'var(--t-dim)', fontSize: 11 }
+const AXIS_LINE = { stroke: 'var(--t-border2)' }
+const GRID = 'var(--t-border)'
 const TOOLTIP_STYLE = {
-  background: '#0f172a',
-  border: '1px solid rgba(148, 163, 184, 0.25)',
+  background: 'var(--t-panel)',
+  border: '1px solid var(--t-border2)',
   borderRadius: 8,
   fontSize: 12,
 }
-const PALETTE = ['#38bdf8', '#22c55e', '#f59e0b', '#a78bfa', '#f87171', '#34d399', '#fb7185', '#facc15']
+const PALETTE = [
+  'var(--t-palette-1)', 'var(--t-palette-2)', 'var(--t-palette-3)', 'var(--t-palette-4)',
+  'var(--t-palette-5)', 'var(--t-palette-6)', 'var(--t-palette-7)', 'var(--t-palette-8)',
+]
 
 interface Point {
   name: string
@@ -32,10 +35,10 @@ interface Point {
 type MetricKey = 'successRate' | 'avgDurationMs' | 'totalTokens' | 'avgCost'
 
 const METRICS: { key: MetricKey; label: string; color: string; fmt: (v: number) => string }[] = [
-  { key: 'successRate', label: '成功率', color: '#22c55e', fmt: (v) => `${v.toFixed(0)}%` },
-  { key: 'avgDurationMs', label: '平均耗时', color: '#f59e0b', fmt: formatDuration },
-  { key: 'totalTokens', label: '总 Token', color: '#38bdf8', fmt: formatTokens },
-  { key: 'avgCost', label: '平均费用', color: '#a78bfa', fmt: formatCost },
+  { key: 'successRate', label: '成功率', color: 'var(--t-green)', fmt: (v) => `${v.toFixed(0)}%` },
+  { key: 'avgDurationMs', label: '平均耗时', color: 'var(--t-amber)', fmt: formatDuration },
+  { key: 'totalTokens', label: '总 Token', color: 'var(--t-cyan)', fmt: formatTokens },
+  { key: 'avgCost', label: '平均费用', color: 'var(--t-violet)', fmt: formatCost },
 ]
 
 function ChartCard({ title, children, height }: { title: string; children: React.ReactNode; height: number }) {
@@ -65,17 +68,17 @@ function CombinedTrendTooltip({
   const point = points.find((p) => p.name === label)
   return (
     <div style={{ ...TOOLTIP_STYLE, padding: '8px 10px', minWidth: 180 }}>
-      <div style={{ color: '#f8fafc', marginBottom: 4 }}>{label}</div>
+      <div style={{ color: 'var(--t-fg)', marginBottom: 4 }}>{label}</div>
       {METRICS.map((m) => {
         const raw = point?.[m.key]
         const idx = payload.find((p) => p.dataKey === m.key)?.value
         return (
-          <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#cbd5e1' }}>
+          <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--t-muted)' }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: m.color, flex: 'none' }} />
             <span>{m.label}</span>
-            <span style={{ marginLeft: 'auto', fontVariantNumeric: 'tabular-nums', color: '#e2e8f0' }}>
+            <span style={{ marginLeft: 'auto', fontVariantNumeric: 'tabular-nums', color: 'var(--t-fg)' }}>
               {raw == null ? '-' : m.fmt(raw)}
-              {idx != null && <span style={{ color: '#64748b' }}> · {Number(idx).toFixed(0)}</span>}
+              {idx != null && <span style={{ color: 'var(--t-dim)' }}> · {Number(idx).toFixed(0)}</span>}
             </span>
           </div>
         )
@@ -103,7 +106,7 @@ function SharePie({
             {data.map((d, i) => <Cell key={d.name} fill={PALETTE[i % PALETTE.length]} />)}
           </Pie>
           <Tooltip
-            contentStyle={TOOLTIP_STYLE} labelStyle={{ color: '#f8fafc' }}
+            contentStyle={TOOLTIP_STYLE} labelStyle={{ color: 'var(--t-fg)' }}
             formatter={(value) => [formatter(Number(value)), title]}
           />
           <Legend
@@ -111,7 +114,7 @@ function SharePie({
             formatter={(name) => {
               const item = data.find((d) => d.name === name)
               const pct = total > 0 ? (((item?.value ?? 0) / total) * 100).toFixed(0) : '0'
-              return <span style={{ color: '#94a3b8', fontSize: 11 }}>{name} · {pct}%</span>
+              return <span style={{ color: 'var(--t-dim)', fontSize: 11 }}>{name} · {pct}%</span>
             }}
           />
         </PieChart>
@@ -186,12 +189,12 @@ export default function IterationComparisonCharts({ versions }: { versions: Vers
             <XAxis dataKey="name" tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} />
             <YAxis tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} width={48}
               tickFormatter={(v: number) => `${v}`} />
-            <ReferenceLine y={100} stroke="rgba(148, 163, 184, 0.45)" strokeDasharray="4 4" />
+            <ReferenceLine y={100} stroke="var(--t-border2)" strokeDasharray="4 4" />
             <Tooltip
               content={<CombinedTrendTooltip points={points} />}
-              labelStyle={{ color: '#f8fafc' }}
+              labelStyle={{ color: 'var(--t-fg)' }}
             />
-            <Legend iconType="plainline" wrapperStyle={{ fontSize: 11, color: '#94a3b8' }} />
+            <Legend iconType="plainline" wrapperStyle={{ fontSize: 11, color: 'var(--t-dim)' }} />
             {METRICS.map((m) => (
               <Line
                 key={m.key} type="monotone" dataKey={m.key} name={m.label}

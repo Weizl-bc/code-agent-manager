@@ -37,6 +37,7 @@ import {
   useAppTabs,
 } from '@/store/appTabs'
 import type { AppTab } from '@/store/appTabs'
+import { useUiPrefs } from '@/store/uiPrefs'
 
 const { Sider, Content } = Layout
 
@@ -68,6 +69,7 @@ export default function App() {
   const activeKey = useAppTabs((s) => s.activeKey)
   const closeTab = useAppTabs((s) => s.closeTab)
   const setActive = useAppTabs((s) => s.setActive)
+  const themeMode = useUiPrefs((s) => s.theme)
 
   // 窄屏自动收起侧边栏为纯图标窄条, 避免内容区被挤占
   const [siderCollapsed, setSiderCollapsed] = useState(false)
@@ -247,7 +249,7 @@ export default function App() {
     <AntdApp>
       <Layout style={{ height: '100vh', overflow: 'hidden' }}>
         <Sider
-          theme="dark"
+          theme={themeMode}
           width={224}
           collapsedWidth={64}
           collapsed={siderCollapsed}
@@ -264,7 +266,7 @@ export default function App() {
             </Typography.Text>
           </div>
           <Menu
-            theme="dark"
+            theme={themeMode}
             mode="inline"
             className="app-nav-menu"
             selectedKeys={activeKey ? [activeKey] : []}

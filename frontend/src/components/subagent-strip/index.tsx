@@ -100,7 +100,7 @@ function TaskRow({ task }: { task: SubagentTask }) {
 
         {active && task.current_tool ? (
           <Space size={6} style={{ alignItems: 'center' }}>
-            <SyncOutlined style={{ color: '#1677ff', fontSize: 11 }} />
+            <SyncOutlined style={{ color: 'var(--t-blue)', fontSize: 11 }} />
             <Typography.Text code style={{ fontSize: 12 }}>
               {task.current_tool}
             </Typography.Text>
